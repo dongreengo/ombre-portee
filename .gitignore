@@ -1,0 +1,12 @@
+.claude/
+Android/build/
+Android/.gradle/
+Android/app/build/
+Android/local.properties
+Android/signature.properties
+Android - fichiers prêts/
+tests/e2e/node_modules/
+tests/e2e/resultats/
+tests/e2e/rapport/
+tests/e2e/captures/
+GitHub - à téléverser/
