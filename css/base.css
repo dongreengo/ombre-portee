@@ -1,0 +1,86 @@
+/* Base : polices, couleurs (clair / sombre), boutons et champs.
+   Mêmes noms de variables que My Studio et Myfav's : --bg, --surface, --fg, --muted, --line, --accent… */
+@font-face { font-family: "Inter"; src: url("../polices/inter.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Bricolage Grotesque"; src: url("../polices/bricolage.woff2") format("woff2"); font-weight: 200 800; font-display: swap; }
+
+:root {
+  --bg: #F4F2EE; --surface: #FFFFFF; --surface-2: #ECE8E1; --fg: #1B1916; --muted: #6B655C; --line: #E0DAD0;
+  --accent: #B4560B; --accent-ink: #FFFFFF; --accent-soft: #FBE8D3; --danger: #B3261E; --attention: #A86A00; --ok: #1E8A50;
+  --mur: #EFEBE4; --mur-trait: #CFC7BA; --ombre-mur: #2A2622;
+  --ombre: 0 8px 30px rgba(27, 25, 22, .12);
+  --display: "Bricolage Grotesque", ui-sans-serif, system-ui, sans-serif;
+  --body: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --rayon: 14px; --rayon-petit: 10px;
+  --doigt: 48px; /* taille mini d'une zone tactile sur téléphone */
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121014; --surface: #1D1A1F; --surface-2: #27232A; --fg: #F1EDE6; --muted: #A29A92; --line: #332E36;
+    --accent: #FFB547; --accent-ink: #1E1203; --accent-soft: #3B2A12; --danger: #FF8A80; --attention: #FFC53D; --ok: #3DD68C;
+    --mur: #1A171C; --mur-trait: #3A343E; --ombre-mur: #0A090B;
+    --ombre: 0 8px 30px rgba(0, 0, 0, .5);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121014; --surface: #1D1A1F; --surface-2: #27232A; --fg: #F1EDE6; --muted: #A29A92; --line: #332E36;
+  --accent: #FFB547; --accent-ink: #1E1203; --accent-soft: #3B2A12; --danger: #FF8A80; --attention: #FFC53D; --ok: #3DD68C;
+  --mur: #1A171C; --mur-trait: #3A343E; --ombre-mur: #0A090B;
+  --ombre: 0 8px 30px rgba(0, 0, 0, .5);
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font-family: var(--body); font-size: 15px; line-height: 1.45;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
+}
+h1, h2, h3 { font-family: var(--display); letter-spacing: -.02em; line-height: 1.1; margin: 0; }
+h1 { font-weight: 800; font-size: 1.9rem; }
+h2 { font-weight: 700; font-size: 1rem; }
+h3 { font-weight: 700; font-size: .95rem; }
+.muet { color: var(--muted); }
+.petit { font-size: .82rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ico { display: block; flex: none; }
+
+/* ---------- Boutons ---------- */
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: .4; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 8px 14px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); font-weight: 600;
+}
+.btn:hover:not(:disabled) { border-color: var(--muted); }
+.btn.principal { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.principal:hover:not(:disabled) { filter: brightness(1.06); border-color: transparent; }
+.btn.danger { color: var(--danger); background: transparent; }
+.btn.large { width: 100%; }
+.btn.petit { min-height: 32px; padding: 4px 10px; font-size: .85rem; border-radius: 9px; }
+.btn-ico {
+  width: 40px; height: 40px; display: grid; place-items: center; flex: none;
+  border-radius: 12px; border: 1px solid transparent; background: transparent;
+}
+.btn-ico:hover:not(:disabled) { background: var(--surface-2); }
+.btn-ico.petit { width: 32px; height: 32px; border-radius: 9px; }
+
+/* ---------- Champs ---------- */
+.champ {
+  width: 100%; padding: 8px 10px; border-radius: 10px; min-height: 38px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg); font: inherit;
+}
+.champ:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.champ[aria-invalid] { border-color: var(--danger); }
+.etiquette { font-size: .8rem; font-weight: 600; color: var(--muted); }
+
+/* Gros doigts : sur téléphone, tout ce qui se touche fait au moins 48 px. */
+.mode-mobile .btn, .mode-mobile .champ { min-height: var(--doigt); }
+.mode-mobile .btn-ico { width: var(--doigt); height: var(--doigt); }
+.mode-mobile .champ { font-size: 16px; } /* évite le zoom automatique du téléphone */
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
