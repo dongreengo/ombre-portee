@@ -1,6 +1,6 @@
 /* Service worker : garde une copie de l'appli sur l'appareil pour qu'elle marche hors ligne.
    À CHAQUE MISE À JOUR : augmenter VERSION (même numéro que src/config.js) et compléter FICHIERS si besoin. */
-const VERSION = '1.1.0';
+const VERSION = '1.1.1';
 const CACHE = `ombre-portee-${VERSION}`;
 
 const FICHIERS = [

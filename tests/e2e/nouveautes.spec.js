@@ -84,6 +84,27 @@ test('Panneaux : détacher (flottant), changer de côté, mémorisé, puis remis
   expect(erreurs).toEqual([]);
 });
 
+test('Petit écran de PC : chaque colonne défile, aucun panneau coupé, le bas de Montage et d\'Export est atteignable', async ({ page }, testInfo) => {
+  test.skip(mobile(testInfo), 'colonnes : PC seulement');
+  await page.setViewportSize({ width: 1280, height: 640 });
+  const erreurs = await ouvrir(page);
+  for (const zone of ['gauche', 'droite']) {
+    const col = page.locator(`.colonne[data-zone="${zone}"]`);
+    const r = await col.evaluate((c) => ({ defile: getComputedStyle(c).overflowY, trop: c.scrollHeight > c.clientHeight }));
+    expect(r.defile).toBe('auto');
+    expect(r.trop).toBe(true);
+    // Tout en bas de la colonne : la dernière commande du dernier panneau est entièrement visible.
+    const vu = await col.evaluate((c) => {
+      c.scrollTop = c.scrollHeight;
+      const e = [...c.querySelectorAll('.panneau:last-child .panneau-corps :is(button, input, select)')].filter((x) => x.getClientRects().length).pop();
+      const r = e.getBoundingClientRect(), cr = c.getBoundingClientRect();
+      return r.top >= cr.top - 1 && r.bottom <= cr.bottom + 1 && r.bottom <= innerHeight + 1;
+    });
+    expect(vu).toBe(true);
+  }
+  expect(erreurs).toEqual([]);
+});
+
 test('Bibliothèque : fiche du projet avec vignette, modèle, nouveau projet depuis un préréglage', async ({ page }, testInfo) => {
   const erreurs = await ouvrir(page);
   const P = await panneau(page, testInfo, 'Image');

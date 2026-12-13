@@ -78,7 +78,7 @@ export function construire(racine, { barre, centre, liste }) {
 
 function appliquerMode() {
   const m = innerWidth >= LARGEUR_PC ? 'pc' : 'mobile';
-  if (m === mode) return;
+  if (m === mode) { if (m === 'pc') recadrerFlottants(); return; } // fenêtre redimensionnée : les flottants restent dedans
   mode = m;
   const r = document.documentElement;
   r.classList.toggle('mode-pc', m === 'pc');
@@ -95,6 +95,16 @@ function zoneDe(p) {
   const r = disposition.panneaux[p.id] || {};
   return r.cote === 'gauche' || r.cote === 'droite' ? r.cote : p.zone;
 }
+/* Panneau flottant toujours dans la fenêtre (position gardée d'un écran plus grand, fenêtre rétrécie) : titre visible et attrapable. */
+function styleFlottant(p, F) {
+  const W = el.plan.clientWidth || innerWidth, H = el.plan.clientHeight || innerHeight;
+  const l = Math.max(260, Math.min(F.l || 320, W - 16)), hh = Math.max(160, Math.min(F.h || 400, H - 16));
+  const x = Math.max(0, Math.min(F.x || 0, W - l)), y = Math.max(0, Math.min(F.y || 0, H - hh));
+  Object.assign(p.el.style, { left: `${x}px`, top: `${y}px`, width: `${l}px`, height: `${hh}px` });
+}
+function recadrerFlottants() {
+  for (const p of panneaux) if (p.el.classList.contains('flottant')) styleFlottant(p, disposition.panneaux[p.id]?.flottant || {});
+}
 function placerPanneaux() {
   for (const p of panneaux) {
     if (fenetres.has(p.id) || (mode === 'mobile' && ouvert === p.id)) continue;
@@ -103,8 +113,7 @@ function placerPanneaux() {
     p.el.classList.toggle('replie', !!r.replie && !flottant && mode === 'pc');
     p.el.classList.toggle('flottant', !!flottant);
     if (flottant) {
-      const f = r.flottant;
-      Object.assign(p.el.style, { left: `${f.x}px`, top: `${f.y}px`, width: `${f.l}px`, height: `${f.h}px` });
+      styleFlottant(p, r.flottant);
       if (p.el.parentNode !== el.calque) el.calque.append(p.el);
     } else {
       p.el.style.cssText = '';
