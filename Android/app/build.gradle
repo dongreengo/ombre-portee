@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Clé de signature : la même que Myfav's et My Studio (une même clé peut signer plusieurs applis).
+// Les mots de passe sont dans « Android - signature.properties » du dossier Myfav's : ne jamais le partager.
+def sig = new Properties()
+def sigFile = rootProject.file('signature.properties')
+if (sigFile.exists()) sigFile.withInputStream { sig.load(it) }
+
+// Adresse ouverte par l'appli. Version de test (debug) : le serveur du PC, vu par l'émulateur grâce à
+// « adb reverse tcp:8771 tcp:8771 » (lancer.ps1 doit tourner sur le PC).
+def adresseTest = project.findProperty('adresseTest') ?: 'http://localhost:8771/'
+
+android {
+    namespace 'io.github.dongreengo.ombreportee'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'io.github.dongreengo.ombreportee'
+        minSdk 26
+        targetSdk 36
+        // Augmenter versionCode à chaque nouvelle publication.
+        versionCode 1
+        versionName '0.5.0'
+        buildConfigField 'String', 'ADRESSE', '"https://dongreengo.github.io/ombre-portee/"'
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    signingConfigs {
+        release {
+            if (sig['storeFile']) {
+                storeFile file(sig['storeFile'])
+                storePassword sig['storePassword']
+                keyAlias sig['keyAlias']
+                keyPassword sig['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+        debug {
+            applicationIdSuffix '.test'
+            versionNameSuffix '-test'
+            buildConfigField 'String', 'ADRESSE', "\"${adresseTest}\""
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation 'androidx.core:core:1.16.0'
+}

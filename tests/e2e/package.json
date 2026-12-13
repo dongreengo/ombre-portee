@@ -1,0 +1,11 @@
+{
+  "name": "ombre-portee-e2e",
+  "private": true,
+  "description": "Tests de l'interface (Playwright, avec le navigateur Edge du PC)",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}

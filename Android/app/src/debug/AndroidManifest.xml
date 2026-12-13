@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Version de test seulement : nom distinct, et le serveur du PC (http, sans chiffrement) autorisé. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:label="Ombre Portée (test)"
+        android:networkSecurityConfig="@xml/reseau_test"
+        tools:replace="android:label" />
+</manifest>

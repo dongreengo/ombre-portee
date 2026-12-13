@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ombre Portée : tests</title>
+<link rel="stylesheet" href="../css/base.css">
+<style>
+  body { padding: 20px; max-width: 900px; margin: auto; }
+  h1 { margin-bottom: 4px; }
+  #bilan { font-weight: 700; margin: 12px 0 18px; font-size: 1.1rem; }
+  #bilan.ok { color: #1e9e5a; } #bilan.ko { color: var(--danger); }
+  li { margin: 6px 0; list-style: none; padding: 8px 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); }
+  li.ko { border-color: var(--danger); }
+  ul { padding: 0; }
+  .info, .erreur { display: block; font-size: .85rem; color: var(--muted); margin-top: 2px; }
+  .erreur { color: var(--danger); }
+</style>
+</head>
+<body>
+<h1>Tests d'Ombre Portée</h1>
+<p class="muet">Chaque test compare le calcul à un résultat connu (calculé à la main ou par une méthode indépendante).</p>
+<div id="bilan">Tests en cours…</div>
+<ul id="liste"></ul>
+<script type="module">
+  import './geometrie.test.js';
+  import './pochoir.test.js';
+  import './export.test.js';
+  import './fabrication.test.js';
+  import './assemblage.test.js';
+  import './simulation.test.js';
+  import { lancer } from './mini-test.js';
+  const r = await lancer();
+  const ok = r.filter((x) => x.ok).length;
+  const bilan = document.getElementById('bilan');
+  bilan.textContent = `${ok} / ${r.length} tests réussis`;
+  bilan.className = ok === r.length ? 'ok' : 'ko';
+  document.getElementById('liste').replaceChildren(...r.map((x) => {
+    const li = document.createElement('li');
+    li.className = x.ok ? 'ok' : 'ko';
+    li.textContent = (x.ok ? '✔ ' : '✘ ') + x.nom;
+    const d = document.createElement('span');
+    d.className = x.ok ? 'info' : 'erreur';
+    d.textContent = x.ok ? (x.info ? x.info + ' · ' : '') + x.duree.toFixed(0) + ' ms' : x.erreur;
+    li.append(d);
+    return li;
+  }));
+  window.resultatsTests = { reussis: ok, total: r.length, details: r };
+</script>
+</body>
+</html>
