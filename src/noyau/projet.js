@@ -7,7 +7,7 @@ import { APP } from '../config.js';
 import { emettre } from './bus.js';
 import * as historique from './historique.js';
 import { uid, cloner } from './utils.js';
-import { projetParDefaut, completer, imagesUtilisees } from './modele.js';
+import { projetParDefaut, completer, imagesUtilisees, harmoniser } from './modele.js';
 import * as images from './images.js';
 
 const K = {
@@ -80,6 +80,7 @@ function lireProjet(id) {
 export function modifier(libelle, fn, fusion) {
   const avant = cloner(etat), apres = cloner(etat);
   fn(apres);
+  harmoniser(apres);
   if (JSON.stringify(avant) === JSON.stringify(apres)) return;
   historique.executer({ libelle, fusion, faire: () => appliquer(cloner(apres)), defaire: () => appliquer(cloner(avant)) });
 }

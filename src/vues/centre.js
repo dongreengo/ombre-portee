@@ -236,5 +236,6 @@ function texteLegende(scene, vue, affichage, calcul, edition = 'voir', pointA = 
   }
   if (b.type === 'boite') return `Boîte ${f(b.face.l)} × ${f(b.face.h)} × ${f(b.profondeur)} mm (cotes intérieures)`;
   if (b.type === 'plat') return `Panneau ${f(b.plat.l)} × ${f(b.plat.h)} mm à ${f(b.distancePlat)} mm de la LED`;
+  if (b.type === 'applique') return `Applique : cadre ${f(b.face.l)} × ${f(b.face.h)} mm, côtés de ${f(b.profondeur)} mm, fond contre le mur (Z = 0) · ligne grise : la tige de la LED`;
   return `${b.libres.length} panneau${b.libres.length > 1 ? 'x' : ''} placé${b.libres.length > 1 ? 's' : ''} à la main`;
 }

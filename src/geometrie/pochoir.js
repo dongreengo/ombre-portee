@@ -9,7 +9,7 @@
 
    Fonctions pures (pas d'affichage) : utilisées par le « travailleur » de calcul et par les tests. */
 import { pointSurface } from './homographie.js';
-import { boite as boiteDe, aire as airePoly } from './polygone.js';
+import { boite as boiteDe, aire as airePoly, insererProfil } from './polygone.js';
 import { scalaire, soustraire, unitaire, vectoriel } from './vec.js';
 import { estOpaque } from './lampe.js';
 import { contours, simplifierBoucle, aireBoucle, nettoyer, echantillonner, creerTesteur } from '../image/traitement.js';
@@ -76,6 +76,33 @@ function distanceConvexe(poly) {
   };
 }
 
+/* Bord libre d'un panneau (applique) : côté i du contour, de a à b. dehors(u, v) > 0 au-delà du bord ;
+   t(u, v) : position le long du bord (0 en a, L en b). */
+function coteLibre(contour, i) {
+  const a = contour[i], b = contour[(i + 1) % contour.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+  const d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L], sens = airePoly(contour) >= 0 ? 1 : -1;
+  const n = [d[1] * sens, -d[0] * sens]; // normale vers l'extérieur
+  return { a, b, L, d, n, dehors: (u, v) => (u - a[0]) * n[0] + (v - a[1]) * n[1], t: (u, v) => (u - a[0]) * d[0] + (v - a[1]) * d[1] };
+}
+
+/* Profil du bord libre, tiré de la boucle qui entoure « le vide au-delà du bord + les trous qui l'ouvrent » :
+   la partie de cette boucle qui est sur la pièce (ou sur le bord), de a vers b. */
+function extraireProfil(q, libre, pas) {
+  // On part du point le plus loin dans le vide, puis on garde, dans l'ordre de la boucle, les points
+  // posés sur la pièce ou sur le bord (la limite du champ peut flotter d'un pas au-dessus du bord).
+  const n = q.length, eps = 1.2 * pas;
+  let s = 0;
+  for (let i = 1; i < n; i++) if (libre.dehors(...q[i]) > libre.dehors(...q[s])) s = i;
+  const run = [];
+  for (let k = 1; k < n; k++) { const x = q[(s + k) % n]; if (libre.dehors(x[0], x[1]) <= eps) run.push(x); }
+  if (!run.length) return null;
+  const pts = run.map((x) => { const o = libre.dehors(x[0], x[1]); return o > 0 ? [x[0] - libre.n[0] * o, x[1] - libre.n[1] * o] : x; })
+    .filter((x) => { const tt = libre.t(x[0], x[1]); return tt > 0.5 * pas && tt < libre.L - 0.5 * pas; });
+  if (pts.length > 1 && libre.t(...pts[0]) > libre.t(...pts[pts.length - 1])) pts.reverse();
+  const r = (x) => [Math.round(x[0] * 1e4) / 1e4, Math.round(x[1] * 1e4) / 1e4];
+  return [libre.a, ...pts, libre.b].map(r);
+}
+
 /* ---------- Pochoir d'un panneau ---------- */
 /* Réglages de fabrication complétés (anciens projets, tests) : mêmes valeurs que le modèle. */
 export function reglagesFab(fab = {}) {
@@ -115,7 +142,7 @@ export function calculerPochoir(P, pl, img, fabBrut, horsImage, { epaisseur = 0,
   const fab = reglagesFab(fabBrut), decoupe = fab.mode === 'decoupe';
   const base = {
     id: P.id, nom: P.nom, role: P.role, couleur: P.couleur, contour: P.contour, fenetre: P.fenetre, mode: fab.mode,
-    boucles: [], ilots: [], ponts: [], biais: null, controles: {},
+    boucles: [], ilots: [], ponts: [], biais: null, controles: {}, profil: null, ouvert: null, bordLibre: P.bordLibre ?? null,
     stats: { trous: 0, ilots: 0, aire: 0, longueur: 0, noeuds: 0, ponts: 0, ilotsRestants: 0, passe: 1 },
   };
   // Pied de la LED sur le panneau (plan intérieur) : repère de montage sur le fond, centre des rayons ailleurs.
@@ -129,7 +156,9 @@ export function calculerPochoir(P, pl, img, fabBrut, horsImage, { epaisseur = 0,
   const rmax = Math.max(...P.fenetre.map((q) => Math.hypot(q[0] - pied[0], q[1] - pied[1])));
   base.fab = { detailMin: dmin, epaisseur: ep, angleMax: Math.atan2(rmax, P.distance) * 180 / Math.PI, decalageMax: k * rmax, pied };
 
-  const bb = boiteDe(P.fenetre);
+  // Bord libre : la grille couvre toute la pièce, pour que la matière des coins (reliée par le bord plein des
+  // côtés) soit vue attachée, et que le vide au-delà du bord libre soit dans la grille.
+  const bb = boiteDe(P.bordLibre != null ? P.contour : P.fenetre);
   // Marge de matière autour de la fenêtre : les contrôles par disque doivent « voir » le bord plein.
   const marge = Math.ceil(Math.max(dmin, fab.matiereMin, fab.largeurPont, 0.5) / pas) + 2;
   const w = Math.ceil(bb.l / pas) + 2 * marge + 1, h = Math.ceil(bb.h / pas) + 2 * marge + 1;
@@ -170,6 +199,25 @@ export function calculerPochoir(P, pl, img, fabBrut, horsImage, { epaisseur = 0,
       F[j * w + i] = meilleur; Z[j * w + i] = zmax;
     }
   }
+  // Bord libre (applique, découpe) : au-delà de ce côté, c'est le vide. Un trou qui l'atteint l'ouvre
+  // (profil découpé, comme les pointes d'une silhouette) et le contour de la pièce suit ce profil.
+  const libre = decoupe && P.bordLibre != null ? coteLibre(P.contour, P.bordLibre) : null;
+  const dansContour = libre ? distanceConvexe(P.contour) : null;
+  const ouvrir = () => {
+    if (!libre) return;
+    for (let j = 0; j < h; j++) {
+      const v = v0 + (j + 0.5) * pas;
+      for (let i = 0; i < w; i++) {
+        const u = u0 + (i + 0.5) * pas, o = libre.dehors(u, v);
+        if (o <= 0) continue;
+        const tt = libre.t(u, v);
+        if (tt < 0 || tt > libre.L) continue;
+        const k = j * w + i, val = o / pas;
+        if (F[k] < val) F[k] = val;
+      }
+    }
+  };
+  ouvrir();
   // Petits trous supprimés, petits îlots enlevés (ils tomberaient) : en pixels de calcul.
   const m = new Uint8Array(w * h);
   for (let q = 0; q < m.length; q++) m[q] = F[q] > 0 ? 1 : 0;
@@ -200,12 +248,14 @@ export function calculerPochoir(P, pl, img, fabBrut, horsImage, { epaisseur = 0,
   const rMat = Math.max(fab.epaissirDetails ? dmin / 2 : 0, decoupe && fab.renforcer ? fab.matiereMin / 2 : 0) / pas;
   if (rMat >= 0.5) epaissirFins(F, Z, w, h, rMat, -1);
   tracerManuels();
+  ouvrir();
   let ponts = { ponts: [], ilots: 0, restants: 0 };
   if (decoupe && fab.ponts) {
     // Coût d'un pixel de trou : aire couverte sur le mur (grossissement en surface de l'homographie).
     const dets = zones.map((z) => { const H = z.H; return H[0] * (H[4] * H[8] - H[5] * H[7]) - H[1] * (H[3] * H[8] - H[5] * H[6]) + H[2] * (H[3] * H[7] - H[4] * H[6]); });
     const cout = (i, j) => {
       const u = u0 + (i + 0.5) * pas, v = v0 + (j + 0.5) * pas;
+      if (dansContour && dansContour(u, v) < 0) return 1e9 * px2; // jamais de pont dans le vide, hors de la pièce
       let best = -Infinity, c = 1e4;
       zones.forEach((z, zi) => {
         const e = z.e;
@@ -219,6 +269,7 @@ export function calculerPochoir(P, pl, img, fabBrut, horsImage, { epaisseur = 0,
     const interdits = (fab.retires[P.id] || []).filter((q) => q.length === 2 && q.every(Number.isFinite)).map((q) => [...versPx(q), R]);
     ponts = ajouterPonts(F, w, h, { r: rPont, parIlot: fab.pontsParIlot, grand: (6 * fab.largeurPont) ** 2 / px2, interdits, cout });
   }
+  ouvrir();
   base.ponts = [
     ...manuels.map((s) => ({ chemin: [[s[0], s[1]], [s[2], s[3]]], manuel: true })),
     ...ponts.ponts.map((c) => ({ chemin: c.map((q) => versMm(q).map((x) => Math.round(x * 1e3) / 1e3)), manuel: false })),
@@ -253,6 +304,7 @@ export function calculerPochoir(P, pl, img, fabBrut, horsImage, { epaisseur = 0,
     let q = b.map(([x, y]) => [u0 + (x + 0.5) * pas, v0 + (y + 0.5) * pas]);
     q = simplifierBoucle(q, tol);
     if (q.length < 3) continue;
+    if (libre && q.some((x) => libre.dehors(x[0], x[1]) > 1.5 * pas)) { base.profil = extraireProfil(q, libre, pas); continue; }
     const A = aireBoucle(q);
     if (Math.abs(A) < px2 * 0.5) continue;
     if (A < 0) ilots.push(boucles.length); else trous++;
@@ -262,6 +314,17 @@ export function calculerPochoir(P, pl, img, fabBrut, horsImage, { epaisseur = 0,
   }
   base.boucles = boucles;
   base.ilots = ilots;
+  // Profil ouvert : zone découpée entre le bord libre et le profil (fermée par le bord), et contour de la pièce.
+  if (base.profil) {
+    const Ao = Math.abs(airePoly(base.profil));
+    if (Ao > px2) {
+      base.ouvert = base.profil;
+      base.contour = insererProfil(P.contour, libre.a, libre.b, base.profil); // contour de la pièce (sans créneaux)
+      aireT += Ao; trous++;
+      for (let i = 0; i + 1 < base.profil.length; i++) { const a = base.profil[i], c = base.profil[i + 1]; longueur += Math.hypot(c[0] - a[0], c[1] - a[1]); }
+      longueur -= libre.L;
+    } else base.profil = null;
+  }
   // Découpe en biais : contour des trous sur la face extérieure (repère pour la découpe inclinée).
   if (k > 0 && fab.epaisseurCorrection === 'biais' && boucles.length) {
     base.biais = boucles.map((b) => b.map((q) => [pied[0] + (q[0] - pied[0]) * (1 + k), pied[1] + (q[1] - pied[1]) * (1 + k)].map((x) => Math.round(x * 1e4) / 1e4)));
@@ -315,7 +378,7 @@ export function simuler(scene, pochoirs, images, projet = scene.projet, pixels =
       dedans: distanceConvexe(P.contour),
       fenetre: P.fenetre ? distanceConvexe(P.fenetre) : null,
       zones: P.zones.map((z) => ({ surface: z.surface, d: distanceConvexe(z.uv) })),
-      trou: P.role === 'pochoir' && po ? creerTesteur(po.boucles) : null,
+      trou: P.role === 'pochoir' && po ? creerTesteur(po.ouvert ? po.boucles.concat([po.ouvert]) : po.boucles) : null,
       // Épaisseur (découpe droite) : le rayon doit aussi sortir par le trou sur la face extérieure.
       k: po?.fab && P.distance > 1e-9 && biaisOk ? po.fab.epaisseur / P.distance : 0, pied: po?.fab?.pied || [0, 0],
     };

@@ -31,6 +31,13 @@ export const BOITES = {
     boite: { type: 'plat', plat: { l: 200, h: 200 }, distancePlat: 100 },
     led: { x: 0, y: 0, z: 0 },
   },
+  /* Applique : cadre fixé au mur, LED sur une tige devant le fond ; l'image se forme sur ce même mur,
+     autour du cadre. Cotes d'exemple (cadre de 10 × 13 cm, côtés de 4 cm, LED à 5 cm du fond). */
+  applique: {
+    nom: 'Applique (cadre au mur)',
+    boite: { type: 'applique', face: { l: 100, h: 130 }, profondeur: 40 },
+    led: { x: 0, y: 0, z: -50 },
+  },
 };
 
 export const TYPES_BOITE = {
@@ -38,4 +45,8 @@ export const TYPES_BOITE = {
   boite: 'Boîte droite',
   plat: 'Panneau plat',
   libre: 'Libre',
+  applique: 'Applique',
 };
+
+/* Type de boîte de départ quand on change de type (applique ↔ les autres : la LED change de côté). */
+export const PREREGLAGE_DU_TYPE = { pyramide: 'pyramide', boite: 'cube150', plat: 'plat', applique: 'applique' };

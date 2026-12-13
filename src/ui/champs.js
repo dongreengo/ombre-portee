@@ -16,14 +16,15 @@ export function creerLiaisons() {
 
 /* Champ numérique (texte + virgule acceptée, flèches haut / bas, Maj = ×10). */
 /* apres(p) : retouche facultative du projet juste après l'écriture (ex. oublier le préréglage). */
-export function champ(L, { libelle, chemin, unite = 'mm', min = -1e9, max = 1e9, pas = 1, dec = 1, titre, apres }) {
+/* versChamp / depuisChamp : valeur affichée ≠ valeur rangée (ex. hauteur au-dessus du fond = −Z). */
+export function champ(L, { libelle, chemin, unite = 'mm', min = -1e9, max = 1e9, pas = 1, dec = 1, titre, apres, versChamp = (x) => x, depuisChamp = (x) => x }) {
   const id = nouvelId();
   const input = h('input', { class: 'champ', id, type: 'text', inputmode: 'decimal', autocomplete: 'off', spellcheck: 'false', title: titre || null });
   let moi = false;
   const borner = (v) => Math.min(max, Math.max(min, v));
   const envoyer = (v) => {
     moi = true;
-    try { projet.modifier(libelle, (p) => { ecrire(p, chemin, v); apres?.(p); }, chemin); } finally { moi = false; }
+    try { projet.modifier(libelle, (p) => { ecrire(p, chemin, depuisChamp(v)); apres?.(p); }, chemin); } finally { moi = false; }
   };
   input.addEventListener('input', () => {
     const v = lireNombre(input.value);
@@ -36,19 +37,19 @@ export function champ(L, { libelle, chemin, unite = 'mm', min = -1e9, max = 1e9,
     input.title = titre || '';
     envoyer(v);
   });
-  input.addEventListener('blur', () => { input.removeAttribute('aria-invalid'); input.value = fmtNombre(lire(projet.courant(), chemin), dec); });
+  input.addEventListener('blur', () => { input.removeAttribute('aria-invalid'); input.value = fmtNombre(versChamp(lire(projet.courant(), chemin)), dec); });
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { input.blur(); return; }
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
     const pasEff = pas * (e.shiftKey ? 10 : 1) * (e.key === 'ArrowUp' ? 1 : -1);
-    const v = borner(Math.round((lire(projet.courant(), chemin) + pasEff) * 1e6) / 1e6);
+    const v = borner(Math.round((versChamp(lire(projet.courant(), chemin)) + pasEff) * 1e6) / 1e6);
     envoyer(v);
     input.value = fmtNombre(v, dec);
   });
   L.maj.push((p) => {
     if (moi) return;
-    const v = lire(p, chemin);
+    const v = versChamp(lire(p, chemin));
     if (document.activeElement === input && lireNombre(input.value) === v) return;
     input.value = fmtNombre(v, dec);
   });

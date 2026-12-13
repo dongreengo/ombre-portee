@@ -1,8 +1,10 @@
 /* Forme d'un projet (ce qui est enregistré et exporté en JSON). Aucun affichage ici :
    ce fichier sert aussi aux tests.
    Repère de la boîte : origine au centre du fond (face arrière), X vers la droite, Y vers le haut,
-   Z vers la face avant (vers le mur). Toutes les longueurs en mm, les angles en degrés. */
-import { BOITES, LEDS, MATERIAUX } from './prereglages.js';
+   Z vers la face avant (vers le mur). Toutes les longueurs en mm, les angles en degrés.
+   Applique : origine au centre de la face intérieure du fond (le fond est plaqué contre le mur), Z vers le
+   mur ; les côtés vont de Z = −profondeur (bord libre) à 0, la LED est devant le fond (Z négatif). */
+import { BOITES, LEDS, MATERIAUX, PREREGLAGE_DU_TYPE } from './prereglages.js';
 
 export const VERSION_MODELE = 1;
 
@@ -68,6 +70,8 @@ export function projetParDefaut() {
       cable: 5,              // diamètre du passage de câble (mm, 0 : aucun)
       interrupteur: 'rond',  // 'aucun', 'rond' ou 'rect'
       inter: { d: 12, l: 19, h: 13 },
+      tige: 4,               // applique : diamètre de la tige qui porte la LED (trou dans le fond)
+      fixation: true,        // applique : deux trous de suspension (vis) dans le fond
     },
     export: {
       face: 'exterieure',    // face posée vers le laser : 'exterieure' ou 'interieure' (dessin retourné)
@@ -129,7 +133,30 @@ export function completer(obj) {
   if (!['creneaux', 'biseau', 'droit'].includes(a.joint)) a.joint = def.joint;
   if (!['colle', 'couvercle', 'trappe'].includes(a.acces)) a.acces = def.acces;
   if (!['aucun', 'rond', 'rect'].includes(a.interrupteur)) a.interrupteur = def.interrupteur;
+  harmoniser(p);
   return p;
+}
+
+/* Applique : le mur de projection est celui où le cadre est fixé. La distance LED → mur se déduit donc de la
+   position de la LED (devant le fond) et de l'épaisseur du fond, et la lampe regarde le mur de face. */
+export const estApplique = (p) => p.boite.type === 'applique';
+export function distanceApplique(p) {
+  return Math.round((Math.max(0, +p.boite.epaisseur || 0) - p.led.z) * 1e4) / 1e4;
+}
+export function harmoniser(p) {
+  if (!estApplique(p)) return p;
+  p.mur.distance = Math.max(1, distanceApplique(p));
+  p.mur.lacet = 0; p.mur.tangage = 0;
+  return p;
+}
+
+/* Change le type de boîte. Entre l'applique et les autres types, la LED change de côté du fond :
+   on repart alors du préréglage du nouveau type. */
+export function changerType(p, type) {
+  const avant = p.boite.type;
+  if ((avant === 'applique') !== (type === 'applique') && PREREGLAGE_DU_TYPE[type]) appliquerPrereglageBoite(p, PREREGLAGE_DU_TYPE[type]);
+  else { p.boite.type = type; p.boite.prereglage = ''; }
+  harmoniser(p);
 }
 
 /* Applique un préréglage de boîte (ne touche pas au mur ni à la taille de la LED). */
@@ -138,6 +165,8 @@ export function appliquerPrereglageBoite(p, id) {
   if (!pr) return;
   p.boite.prereglage = id;
   const b = pr.boite;
+  // On quitte l'applique : le mur n'est plus collé à la lampe, on reprend la distance par défaut.
+  if (p.boite.type === 'applique' && b.type !== 'applique') p.mur.distance = projetParDefaut().mur.distance;
   p.boite.type = b.type;
   if (b.face) p.boite.face = { ...b.face };
   if (b.arriere) p.boite.arriere = { ...b.arriere };
@@ -147,6 +176,9 @@ export function appliquerPrereglageBoite(p, id) {
   if (b.plat) p.boite.plat = { ...b.plat };
   if (b.distancePlat != null) p.boite.distancePlat = b.distancePlat;
   Object.assign(p.led, pr.led);
+  // Une applique éclaire le mur autour d'elle sur quelques dizaines de cm : image recentrée, moins large.
+  if (b.type === 'applique' && p.image && !(p.image.largeur <= 1000)) { p.image.x = 0; p.image.y = 0; p.image.largeur = 700; }
+  harmoniser(p);
 }
 
 export function appliquerPrereglageLed(p, id) {

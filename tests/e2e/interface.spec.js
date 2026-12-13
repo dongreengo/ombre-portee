@@ -153,6 +153,73 @@ test('Exports : ZIP complet, planche SVG en millimètres, image de la simulation
   expect(png.taille).toBeGreaterThan(20000);
 });
 
+test('Applique (cadre au mur) : réglages, calcul, bords libres découpés, vues et 3D', async ({ page }, testInfo) => {
+  const erreurs = await demarrer(page, testInfo);
+  // Type « Applique » dans le panneau Lampe : le cadre et la hauteur des côtés apparaissent.
+  await ouvrirPanneau(page, testInfo, 'Lampe');
+  await page.getByRole('group', { name: 'Type de boîte' }).getByRole('button', { name: 'Applique' }).click();
+  await expect(page.getByText('Cadre (cotes intérieures)')).toBeVisible();
+  await fermerPanneau(page, testInfo);
+  await expect.poll(() => page.evaluate(() => { const p = window.ombrePortee.projet.courant(); return [p.boite.type, p.boite.prereglage, p.mur.distance]; })).toEqual(['applique', 'applique', 53]);
+  // Panneau LED : hauteur au-dessus du fond ; la distance au mur suit.
+  await ouvrirPanneau(page, testInfo, 'LED');
+  const hauteur = page.getByLabel('Hauteur au-dessus du fond');
+  await expect(hauteur).toHaveValue('50');
+  await hauteur.fill('60'); await hauteur.press('Enter');
+  await expect.poll(() => page.evaluate(() => window.ombrePortee.projet.courant().mur.distance)).toBe(63);
+  await hauteur.fill('50'); await hauteur.press('Enter');
+  await fermerPanneau(page, testInfo);
+  // Image d'exemple « Couronne de sapins » : calcul complet.
+  await ouvrirPanneau(page, testInfo, 'Image');
+  await page.getByLabel('Image d\'exemple').first().selectOption('couronne');
+  await fermerPanneau(page, testInfo);
+  await expect.poll(() => page.evaluate(() => window.ombrePortee.projet.courant().image.source?.nom || '')).toContain('Couronne');
+  await attendreCalcul(page);
+  const r = await page.evaluate(async () => {
+    const x = await window.ombrePortee.calculateur.attendreResultat();
+    return { iou: x.simulation.iou, ouverts: x.pochoirs.filter((p) => p.ouvert).length, fond: !!x.assemblage.fond?.applique, fixations: x.assemblage.fond?.fixations?.length, pieces: x.assemblage.pieces.length };
+  });
+  expect(r.ouverts).toBe(4);
+  expect(r.fond).toBe(true);
+  expect(r.fixations).toBe(2);
+  expect(r.pieces).toBe(5);
+  expect(r.iou).toBeGreaterThan(0.95);
+  for (const [nom, attente] of [['Mur', 'image'], ['Pochoirs', 'path'], ['Boîte', 'polygon, path, line'], ['Ensemble', 'polygon, path, line']]) {
+    await vue(page, nom);
+    const svg = page.locator('.vue-cadre svg.visionneuse:visible');
+    await expect(svg).toHaveCount(1);
+    expect(await svg.locator(attente).count(), nom).toBeGreaterThan(0);
+  }
+  await vue(page, 'Mur');
+  await page.locator('.vue-affichage button', { hasText: 'Lumière' }).click();
+  await page.screenshot({ path: path.join(CAPTURES, `${testInfo.project.name}-applique-mur.png`) });
+  // 3D : le cadre au mur et la silhouette autour (lumière et ombre sur le mur).
+  await vue(page, '3D');
+  const cadre = page.locator('.vue3d-cadre');
+  await expect.poll(() => cadre.getAttribute('data-rendu').then((v) => +v || 0)).toBeGreaterThan(0);
+  await page.locator('.vue-affichage button', { hasText: /^Mur$/ }).click();
+  await page.waitForTimeout(600);
+  const st = await page.evaluate(() => {
+    const c = document.querySelector('canvas.vue3d'), t = document.createElement('canvas');
+    t.width = 200; t.height = Math.round(200 * c.height / c.width);
+    const x = t.getContext('2d'); x.drawImage(c, 0, 0, t.width, t.height);
+    const d = x.getImageData(0, 0, t.width, t.height).data;
+    let clairs = 0, sombres = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = (d[i] + d[i + 1] + d[i + 2]) / 3; if (l > 150) clairs++; else if (l < 40) sombres++; }
+    return { clairs, sombres, n: d.length / 4 };
+  });
+  // LED à 5 cm du mur : l'éclairement baisse très vite loin du cadre (cos⁴), la zone claire est petite.
+  expect(st.clairs / st.n).toBeGreaterThan(0.02);
+  expect(st.sombres / st.n).toBeGreaterThan(0.03);
+  await page.screenshot({ path: path.join(CAPTURES, `${testInfo.project.name}-applique-3d.png`) });
+  // Retour à une lampe posée : la LED repasse dans la boîte, le mur reprend sa distance.
+  await ouvrirPanneau(page, testInfo, 'Lampe');
+  await page.getByRole('group', { name: 'Type de boîte' }).getByRole('button', { name: 'Pyramide' }).click();
+  await fermerPanneau(page, testInfo);
+  await expect.poll(() => page.evaluate(() => { const p = window.ombrePortee.projet.courant(); return [p.boite.type, p.led.z > 0, p.mur.distance]; })).toEqual(['pyramide', true, 800]);
+  expect(erreurs, erreurs.join('\n')).toEqual([]);
+});
+
 test('Téléphone : les 8 onglets tiennent en largeur et ouvrent chacun leur tiroir', async ({ page }, testInfo) => {
   test.skip(!mobile(testInfo), 'mise en page du téléphone');
   await demarrer(page, testInfo);

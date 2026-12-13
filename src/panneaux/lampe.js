@@ -3,7 +3,7 @@ import { h } from '../noyau/utils.js';
 import { ecouter } from '../noyau/bus.js';
 import * as projet from '../noyau/projet.js';
 import { BOITES, MATERIAUX, TYPES_BOITE } from '../noyau/prereglages.js';
-import { appliquerPrereglageBoite, appliquerMateriau, panneauLibreParDefaut } from '../noyau/modele.js';
+import { appliquerPrereglageBoite, appliquerMateriau, panneauLibreParDefaut, changerType } from '../noyau/modele.js';
 import { dimensionsArriere, anglesPyramide } from '../geometrie/lampe.js';
 import { creerLiaisons, champ, calcule, choix, caseACocher, segmente, groupe } from '../ui/champs.js';
 import { icone } from '../ui/icones.js';
@@ -24,7 +24,7 @@ export function panneauLampe() {
           options: [['', '— personnalisée —'], ...Object.entries(BOITES).map(([id, x]) => [id, x.nom])],
           appliquer: (q, v) => appliquerPrereglageBoite(q, v),
         }),
-        segmente(L, { libelle: 'Type de boîte', chemin: 'boite.type', options: Object.entries(TYPES_BOITE), appliquer: (q, v) => { q.boite.type = v; q.boite.prereglage = ''; } })),
+        (() => { const s = segmente(L, { libelle: 'Type de boîte', chemin: 'boite.type', options: Object.entries(TYPES_BOITE), appliquer: (q, v) => changerType(q, v) }); s.classList.add('seg-grille'); return s; })()),
     ];
     // Une dimension saisie à la main : la boîte n'est plus celle du préréglage.
     const perso = (chemin, o) => champ(L, { chemin, ...o, apres: (q) => { q.boite.prereglage = ''; } });
@@ -54,6 +54,11 @@ export function panneauLampe() {
         perso('boite.face.h', { libelle: 'Hauteur', min: 1, max: 2000 }),
         perso('boite.profondeur', { libelle: 'Profondeur', min: 1, max: 2000 }),
         h('p', { class: 'aide' }, 'Les 5 faces (avant, haut, bas, gauche, droite) sont des pochoirs ; le fond porte la LED.')));
+    } else if (b.type === 'applique') {
+      blocs.push(groupe('Cadre (cotes intérieures)',
+        h('div', { class: 'paire' }, perso('boite.face.l', { libelle: 'Largeur', min: 10, max: 1000 }), perso('boite.face.h', { libelle: 'Hauteur', min: 10, max: 1000 })),
+        perso('boite.profondeur', { libelle: 'Hauteur des côtés', min: 5, max: 500, titre: 'Du fond (contre le mur) au bord libre' }),
+        h('p', { class: 'aide' }, 'Le fond est plaqué contre le mur et porte ton image. Les 4 côtés sont les pochoirs : leur bord libre est découpé, et leur ombre dessine la silhouette sur le mur, tout autour du cadre. La LED est au bout d\'une tige, devant le fond (panneau LED).')));
     } else if (b.type === 'plat') {
       blocs.push(groupe('Panneau',
         perso('boite.plat.l', { libelle: 'Largeur', min: 1, max: 2000 }),

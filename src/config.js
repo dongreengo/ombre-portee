@@ -2,7 +2,7 @@
    La version doit être la même que dans sw.js (VERSION) : c'est elle qui force la mise à jour du cache hors ligne. */
 export const APP = {
   nom: 'Ombre Portée',
-  version: '0.5.0',
+  version: '0.6.0',
   // Préfixe des clés localStorage. Ne jamais le changer : les projets de l'utilisateur sont dedans.
   cle: 'ombre-portee',
 };

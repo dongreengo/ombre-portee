@@ -26,7 +26,27 @@ export function svgEclate(assemblage, largeurMm = 170) {
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${largeurMm}mm" height="${r2(h / k)}mm" viewBox="${r2(b.x0 - m)} ${r2(b.y0 - m)} ${r2(l)} ${r2(h)}">${s}</svg>`;
 }
 
+/* Applique : cadre plaqué contre le mur, LED au bout d'une tige, image collée sur le fond. */
+function etapesApplique(p, a) {
+  const A = a.reglages, fond = a.pieces.find((x) => x.role === 'fond'), F = a.fond || {}, L = [];
+  const cotes = a.pieces.filter((x) => x.type === 'panneau' && x.role !== 'fond').map((x) => `${x.numero} (${x.nom})`);
+  L.push('Découpe toutes les pièces (les trous bleus d\'abord, le contour rouge en dernier). Le bord découpé des 4 côtés est le bord libre : il dessine la silhouette sur le mur.');
+  if (a.aretes.length && A.joint === 'creneaux') L.push('Assemble tout <b>à blanc</b> (sans colle) : les lettres gravées près des arêtes vont par deux. Trop serré : baisse un peu le kerf ; trop lâche : augmente-le.');
+  L.push(`Image du fond : imprime-la (ou grave-la) à <b>${f(p.boite.face.l)} × ${f(p.boite.face.h)} mm</b>, la taille intérieure du cadre, et colle-la sur la face intérieure du fond (${fond ? fond.numero : '—'}). Perce-la au droit du trou de la tige${F.fixations?.length ? ' (les trous de suspension restent derrière l\'image : ne les bouche pas)' : ''}.`);
+  L.push('Peins en <b>noir mat</b> la face intérieure des 4 côtés : un reflet éclairerait les ombres.');
+  L.push(`Colle les côtés ${cotes.join(', ')} sur le fond en suivant les lettres, puis entre eux. Maintiens avec du ruban adhésif le temps du séchage.`);
+  if (F.tige) L.push(`Tige : un tube rigide (laiton, par exemple) de Ø ${f(F.tige.d)} mm et ${f(F.tige.longueur)} mm de long, enfoncé à fond dans le trou du fond et collé, bien perpendiculaire. Colle la LED au bout, la face qui éclaire tournée vers le fond : son point lumineux doit être à <b>${f(F.zLed)} mm</b> de la face intérieure du fond.`);
+  else L.push(`LED : tiens-la à ${f(F.zLed)} mm du fond, centrée, par une tige ou un fil rigide.`);
+  L.push('Câble : passe les fils fins de la LED dans la tige, ressors-les derrière le fond et fais-les descendre dans une petite saignée ou sous un adhésif plat jusqu\'au bas du cadre. L\'interrupteur se met sur le câble.');
+  if (F.fixations?.length === 2) L.push(`Au mur : deux vis à tête (tête Ø 8 mm au plus) à l'horizontale, à <b>${f(Math.abs(F.fixations[1][0] - F.fixations[0][0]))} mm</b> l'une de l'autre, qui dépassent de ${f(Math.max(2, +p.boite.epaisseur || 0))} mm. Présente le cadre, têtes dans les grands trous, et fais-le glisser vers le bas.`);
+  else if (F.fixations?.length === 1) L.push(`Au mur : une vis à tête (Ø 8 mm au plus) qui dépasse de ${f(Math.max(2, +p.boite.epaisseur || 0))} mm ; tête dans le grand trou, fais glisser le cadre vers le bas.`);
+  else L.push('Au mur : fixe le cadre avec de l\'adhésif double face épais ou des pastilles de fixation.');
+  L.push('Allume dans le noir : le fond et ton image s\'éclairent, et la silhouette se dessine sur le mur tout autour du cadre.');
+  return L;
+}
+
 function etapes(p, a) {
+  if (p.boite.type === 'applique') return etapesApplique(p, a);
   const A = a.reglages, fond = a.pieces.find((x) => x.role === 'fond'), num = (id) => a.pieces.find((x) => x.id === id)?.numero;
   const sp = a.fond?.support, L = [];
   L.push('Découpe toutes les pièces (les trous bleus d\'abord, le contour rouge en dernier). Vérifie le numéro gravé sur chacune : il correspond à la liste ci-dessous.');
@@ -51,7 +71,7 @@ export function noticeMontage(scene, assemblage, { titre = 'Ombre Portée', plaq
   const p = scene.projet, a = assemblage, A = a.reglages;
   const parId = new Map(a.pieces.map((x) => [x.id, x]));
   const total = a.pieces.reduce((s, x) => s + x.quantite, 0);
-  const role = (x) => ({ pochoir: 'pochoir', fond: 'fond' + (a.fond?.interrupteur ? ', interrupteur' : '') + (a.fond?.trappe ? ', ouverture de trappe' : ''), plein: 'panneau plein', trappe: 'trappe vissée', support: 'support de LED' })[x.role] || '';
+  const role = (x) => ({ pochoir: p.boite.type === 'applique' ? 'côté, bord libre découpé' : 'pochoir', fond: p.boite.type === 'applique' ? 'fond (image, tige, suspension)' : 'fond' + (a.fond?.interrupteur ? ', interrupteur' : '') + (a.fond?.trappe ? ', ouverture de trappe' : ''), plein: 'panneau plein', trappe: 'trappe vissée', support: 'support de LED' })[x.role] || '';
   const lignesPieces = a.pieces.map((x) => `<tr><td class="n"><b>${x.numero}</b></td><td>${echapper(x.nom)}</td><td>${f(x.taille.l)} × ${f(x.taille.h)}</td><td class="n">${x.quantite}</td><td>${role(x)}</td></tr>`).join('');
   const lignesAretes = a.aretes.map((x) => {
     const pa = parId.get(x.a.id), pb = parId.get(x.b.id);
@@ -59,11 +79,15 @@ export function noticeMontage(scene, assemblage, { titre = 'Ombre Portée', plaq
       : x.joint === 'biseau' ? `biseau à ${f(x.biseau)}° de la verticale, retrait ${f(x.retrait, 2)} mm` : 'bords droits';
     return `<tr><td class="n"><b>${x.lettre}</b></td><td>${pa.numero} ${echapper(pa.nom)} + ${pb.numero} ${echapper(pb.nom)}</td><td class="n">${f(x.angle)}°</td><td class="n">${f(x.longueur)}</td><td>${jt}</td></tr>`;
   }).join('');
+  const app = p.boite.type === 'applique';
   const materiel = [
     `${plaques ? `${plaques.nombre} plaque${plaques.nombre > 1 ? 's' : ''} de ${f(plaques.l, 0)} × ${f(plaques.h, 0)} mm` : 'Plaques'} de ${echapper(p.boite.materiau.startsWith('mdf') ? 'MDF' : p.boite.materiau.startsWith('carton') ? 'carton' : 'acrylique')} ${f(p.boite.epaisseur)} mm`,
     'Colle à bois (ou colle forte), ruban adhésif de masquage, papier de verre fin',
     'Peinture noire mate pour l\'intérieur',
     `Une LED ${f(p.led.taille)} mm sans lentille ni diffuseur, son alimentation et du câble fin`,
+    ...(app && a.fond?.tige ? [`Un tube rigide de Ø ${f(a.fond.tige.d)} mm, ${f(a.fond.tige.longueur)} mm de long (tige de la LED)`] : []),
+    ...(app ? [`L'image du fond, imprimée à ${f(p.boite.face.l)} × ${f(p.boite.face.h)} mm`, 'Un interrupteur à mettre sur le câble'] : []),
+    ...(app && a.fond?.fixations?.length ? [`${a.fond.fixations.length} vis à tête (tête Ø 8 mm au plus) et chevilles`] : []),
     ...(a.fond?.interrupteur ? [`Un interrupteur ${a.fond.interrupteur.rond ? `rond Ø ${f(a.fond.interrupteur.l)} mm` : `rectangulaire ${f(a.fond.interrupteur.l)} × ${f(a.fond.interrupteur.h)} mm`}`] : []),
     ...(a.fond?.trappe ? ['4 vis à bois de 2 mm (longueur 6 à 8 mm)'] : []),
   ];
@@ -75,7 +99,7 @@ table { border-collapse: collapse; width: 100%; font-size: 10pt } td, th { borde
 <h1>${echapper(titre)} : notice de montage</h1>
 <p class="muet">${total} pièce${total > 1 ? 's' : ''} · ${a.aretes.length} arête${a.aretes.length > 1 ? 's' : ''} ${{ creneaux: 'à créneaux', biseau: 'en biseau', droit: 'à bords droits' }[A.joint]} · trait laser compensé : ${f(A.kerf, 2)} mm · cotes en mm. Le numéro de chaque pièce est gravé dans son bord, avec le nom et la face (EXT = extérieur).</p>
 <h2>Matériel</h2><ul>${materiel.map((x) => `<li>${x}</li>`).join('')}</ul>
-<h2>Vue éclatée</h2><div class="eclate">${svgEclate(a)}</div><p class="muet">Vue de l'avant (côté mur) et d'en haut, pièces écartées : le fond montre sa face intérieure, avec le support de LED.</p>
+<h2>Vue éclatée</h2><div class="eclate">${svgEclate(a)}</div><p class="muet">${p.boite.type === 'applique' ? 'Pièces écartées : le fond (contre le mur) montre sa face intérieure, qui porte l\'image.' : 'Vue de l\'avant (côté mur) et d\'en haut, pièces écartées : le fond montre sa face intérieure, avec le support de LED.'}</p>
 <h2>Pièces</h2><table><thead><tr><th class="n">N°</th><th>Pièce</th><th>Taille (mm)</th><th class="n">Qté</th><th>Rôle</th></tr></thead><tbody>${lignesPieces}</tbody></table>
 ${a.aretes.length ? `<h2>Arêtes</h2><p class="muet">La même lettre est gravée sur les deux pièces qui se touchent, près de l'arête.</p><table><thead><tr><th class="n">Lettre</th><th>Pièces</th><th class="n">Angle</th><th class="n">Longueur</th><th>Assemblage</th></tr></thead><tbody>${lignesAretes}</tbody></table>` : ''}
 <h2>Étapes</h2><ol>${etapes(p, a).map((x) => `<li>${x}</li>`).join('')}</ol>

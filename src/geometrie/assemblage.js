@@ -13,7 +13,7 @@
    Biseaux : chaque pièce est découpée à la taille de sa face extérieure ; l'arête intérieure est en retrait
    de e / tan(θ/2), et la coupe est inclinée de 90° − θ/2 par rapport à la verticale. */
 import { RAD, soustraire, ajouter, fois, scalaire, unitaire, moyenne } from './vec.js';
-import { aire, boite, retrecirConvexe } from './polygone.js';
+import { aire, boite, retrecirConvexe, insererProfil } from './polygone.js';
 
 const PRIORITE = ['gauche', 'droite', 'haut', 'bas', 'face', 'fond'];
 const ORDRE = ['fond', 'bas', 'gauche', 'droite', 'haut', 'face'];
@@ -25,7 +25,7 @@ export const lettreArete = (k) => (k < LETTRES.length ? LETTRES[k] : LETTRES[Mat
 export function reglagesAssemblage(a = {}) {
   return {
     joint: 'creneaux', largeurCreneau: 12, nombreCreneaux: 0, kerf: 0.1, acces: 'couvercle',
-    support: true, largeurSupport: 20, hauteurPuce: 1.5, cable: 5, interrupteur: 'rond',
+    support: true, largeurSupport: 20, hauteurPuce: 1.5, cable: 5, interrupteur: 'rond', tige: 4, fixation: true,
     ...a, inter: { d: 12, l: 19, h: 13, ...(a.inter || {}) },
   };
 }
@@ -165,6 +165,8 @@ function plaqueSupport(w, H, ep, fenteEnHaut) {
 /* ---------- Calcul complet ---------- */
 export function calculerAssemblage(scene, pochoirs, projet = scene.projet) {
   const A = reglagesAssemblage(projet.assemblage);
+  const applique = projet.boite.type === 'applique';
+  if (applique) A.acces = 'colle'; // applique : la LED est accessible par l'ouverture, le cadre est collé
   const ep = Math.max(0, +projet.boite.epaisseur || 0), bord = projet.boite.bord, kerf = Math.max(0, +A.kerf || 0);
   const alertes = [];
   const panneaux = scene.panneaux.filter((P) => P.role !== 'ouverture');
@@ -210,7 +212,9 @@ export function calculerAssemblage(scene, pochoirs, projet = scene.projet) {
   const ordre = [...panneaux].sort((p, q) => rangDe(ORDRE, p.id) - rangDe(ORDRE, q.id));
   const pieces = ordre.map((P, k) => {
     const po = pochoirs.find((x) => x.id === P.id) || null;
-    const nominal = construireContour(P.contour, profils.get(P.id));
+    let nominal = construireContour(P.contour, profils.get(P.id));
+    // Bord libre découpé (applique) : le contour de la pièce suit le profil.
+    if (po?.profil && P.bordLibre != null) nominal = insererProfil(nominal, P.contour[P.bordLibre], P.contour[(P.bordLibre + 1) % P.contour.length], po.profil);
     const gravure = po?.mode === 'gravure';
     const rec = reculs.get(P.id);
     return {
@@ -224,7 +228,8 @@ export function calculerAssemblage(scene, pochoirs, projet = scene.projet) {
 
   // Fond : trappe, support de LED, passage de câble, interrupteur
   const fond = panneaux.find((P) => P.role === 'fond');
-  const fondInfo = fond ? equiperFond(fond, pieces.find((p) => p.id === fond.id), pieces, A, ep, bord, kerf, alertes) : null;
+  const fondInfo = !fond ? null : applique ? equiperFondApplique(fond, pieces.find((p) => p.id === fond.id), A, ep, bord, alertes)
+    : equiperFond(fond, pieces.find((p) => p.id === fond.id), pieces, A, ep, bord, kerf, alertes);
 
   for (const pc of pieces) {
     if (pc.trousNominal.length) pc.trous = kerfTrous(pc.trousNominal, kerf);
@@ -308,6 +313,49 @@ function equiperFond(fond, pf, pieces, A, ep, bord, kerf, alertes) {
       info.interrupteur = { centre: place, l, h, rond };
       pf.trousNominal.push(rond ? cercle(place, l) : rectangle(place[0], place[1], l, h));
     }
+  }
+  return info;
+}
+
+/* Trou de suspension « en trou de serrure » : tête de vis Ø D en bas, fente de s mm qui monte de « montee » mm.
+   Sens direct (l'intérieur du trou à gauche). */
+export function trouSerrure(c, D = 8, s = 4, montee = 7) {
+  const R = D / 2, r = s / 2, yc = Math.sqrt(Math.max(0, R * R - r * r)), pts = [[r, yc], [r, montee]];
+  for (let k = 1; k < 12; k++) { const a = k / 12 * Math.PI; pts.push([r * Math.cos(a), montee + r * Math.sin(a)]); }
+  pts.push([-r, montee], [-r, yc]);
+  const a1 = Math.atan2(yc, -r), a2 = Math.atan2(yc, r) + 2 * Math.PI, n = 36;
+  for (let k = 1; k < n; k++) { const a = a1 + (a2 - a1) * k / n; pts.push([R * Math.cos(a), R * Math.sin(a)]); }
+  return pts.map(([x, y]) => [c[0] + x, c[1] + y]);
+}
+
+/* Fond d'une applique : plaqué contre le mur. La LED est au bout d'une tige rigide plantée dans le fond
+   (le câble passe dedans ou le long) ; deux trous de suspension en trou de serrure pour les vis du mur.
+   Pas d'interrupteur sur le fond (il est contre le mur) : il se met sur le câble. */
+function equiperFondApplique(fond, pf, A, ep, bord, alertes) {
+  const O = fond.repere.O, led = [-scalaire(O, fond.repere.u), -scalaire(O, fond.repere.v)];
+  const zLed = fond.distance;
+  const zone = retrecirConvexe(fond.contour, bord + 2);
+  const d = Math.max(0, +A.tige || 0);
+  const info = { led, zLed, applique: true, support: { type: 'tige', hauteur: Math.max(0, zLed - A.hauteurPuce), zObtenu: zLed, ecart: 0 }, trappe: null, interrupteur: null, obstacles: [], fixations: [] };
+  if (d > 0) {
+    // La tige traverse le fond : longueur = hauteur au-dessus du fond + épaisseur du fond.
+    info.tige = { d, longueur: Math.max(0, zLed - A.hauteurPuce) + ep, centre: led };
+    pf.trousNominal.push(cercle(led, d));
+    info.cable = { centre: led, d, sur: pf.id };
+  }
+  info.obstacles.push({ cx: led[0], cy: led[1], l: Math.max(12, d + 8), h: Math.max(12, d + 8) });
+  if (A.fixation) {
+    const b = zone ? boite(zone) : null, haut = 13;
+    const y = b ? b.y1 - haut + 4 : 0; // centre de la tête de vis ; la fente monte de 7 mm
+    const libre = (x) => rectDans(zone, x, y + 1.5, 9, haut + 1) && !info.obstacles.some((o) => chevauche({ cx: x, cy: y + 1.5, l: 9, h: haut + 1 }, o, 3));
+    let places = [];
+    if (b) {
+      const dx = Math.max(10, Math.min(b.l / 2 - 8, b.l / 4));
+      places = [led[0] - dx, led[0] + dx].filter(libre);
+      if (places.length < 2) places = [b.x0 + b.l / 2].filter(libre);
+    }
+    if (!places.length) alertes.push({ niveau: 'attention', texte: 'Pas de place sur le fond pour les trous de suspension : fixe le cadre autrement (adhésif double face, crochet).' });
+    for (const x of places) { pf.trousNominal.push(trouSerrure([x, y])); info.fixations.push([x, y]); }
   }
   return info;
 }

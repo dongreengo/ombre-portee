@@ -11,6 +11,12 @@ const echapper = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<'
 
 export { aretesCommunes };
 
+/* Le point q est-il sur le segment [a, b] ? */
+function surSegment(q, a, b) {
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = ((q[0] - a[0]) * (b[0] - a[0]) + (q[1] - a[1]) * (b[1] - a[1])) / L;
+  return Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / L < 1e-6 && t > -1e-6 && t < L + 1e-6;
+}
+
 /* Languette trapézoïdale à l'extérieur de l'arête i du contour. */
 function languette(contour, i) {
   const a = contour[i], b = contour[(i + 1) % contour.length];
@@ -32,10 +38,12 @@ export function patronCarton(scene, pochoirs, { titre = 'Ombre Portée' } = {}) 
     languettes.get(ar.a.id).push(ar.a.i);
   }
   // Chaque pièce : contour + languettes, vue de l'extérieur (le carton se monte face imprimée dehors).
+  // Les n° d'arêtes sont ceux du contour du panneau (une applique a des points en plus sur son bord libre découpé).
   const pieces = pochoirs.map((po) => {
-    const tabs = (languettes.get(po.id) || []).map((i) => languette(po.contour, i));
+    const base = scene.panneaux.find((P) => P.id === po.id)?.contour || po.contour;
+    const tabs = (languettes.get(po.id) || []).map((i) => languette(base, i));
     const pts = po.contour.concat(...tabs);
-    return { ...po, contour: po.contour, tabs, cadre: boite(pts) };
+    return { ...po, contour: po.contour, base, tabs, cadre: boite(pts) };
   });
   // Rangement sur les pages : on range des « pièces » dont le contour est le cadre (avec languettes).
   const rangement = planches(pieces.map((p) => ({
@@ -57,9 +65,10 @@ export function patronCarton(scene, pochoirs, { titre = 'Ombre Portée' } = {}) 
       corps += `<path d="${cheminFerme(p.contour, f)}${p.boucles.map((bb) => cheminFerme(bb, f)).join('')}" fill="#fff" fill-rule="evenodd" stroke="none"/>`;
       if (p.boucles.length) corps += `<path d="${p.boucles.map((bb) => cheminFerme(bb, f)).join('')}" fill="#9a9a9a" fill-rule="evenodd" stroke="#000" stroke-width="0.2"/>`;
       // Les languettes recouvrent le contour sur les arêtes communes : le pli reste en pointillé.
-      const tabsI = new Set(languettes.get(p.id) || []);
+      const tabsI = [...new Set(languettes.get(p.id) || [])];
+      const surTab = (a, c) => tabsI.some((i) => { const s = p.base[i], e = p.base[(i + 1) % p.base.length]; return surSegment(a, s, e) && surSegment(c, s, e); });
       p.contour.forEach((a, i) => {
-        if (tabsI.has(i)) return;
+        if (surTab(a, p.contour[(i + 1) % p.contour.length])) return;
         const c = p.contour[(i + 1) % p.contour.length], [x1, y1] = f(a), [x2, y2] = f(c);
         corps += `<line x1="${n2(x1)}" y1="${n2(y1)}" x2="${n2(x2)}" y2="${n2(y2)}" stroke="#000" stroke-width="0.35"/>`;
       });

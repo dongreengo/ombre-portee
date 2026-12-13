@@ -9,10 +9,11 @@
 import { pointSurface } from '../geometrie/homographie.js';
 import { pointsLed } from '../geometrie/pochoir.js';
 import { boite as boiteDe } from '../geometrie/polygone.js';
+import { reglagesAssemblage } from '../geometrie/assemblage.js';
 import { h } from '../noyau/utils.js';
 
 const MAX_PANNEAUX = 8, MAX_LED = 16;
-const ALBEDO = { mur: [0.86, 0.84, 0.8], sol: [0.45, 0.42, 0.4], plafond: [0.8, 0.8, 0.8], mdf: [0.62, 0.47, 0.33], interieur: [0.12, 0.12, 0.12], acrylique: [0.08, 0.08, 0.09] };
+const ALBEDO = { tige: [0.55, 0.55, 0.58], image: [0.86, 0.83, 0.76], mur: [0.86, 0.84, 0.8], sol: [0.45, 0.42, 0.4], plafond: [0.8, 0.8, 0.8], mdf: [0.62, 0.47, 0.33], interieur: [0.12, 0.12, 0.12], acrylique: [0.08, 0.08, 0.09] };
 
 const VS = `attribute vec3 aPos;
 uniform mat4 uVP;
@@ -72,7 +73,11 @@ void main() {
   float r2 = max(dot(vPos, vPos), 1.0);
   float g = max(0.0, dot(uN, L)) * max(0.0, dot(uAxe, -L)) / r2 * uExpo;
   vec3 col;
-  if (uMode > 0.5) {
+  if (uMode > 2.5) {
+    // Pièce pleine sans découpe (tige de l'applique) : couleur et éclairage simples.
+    float tete2 = 0.35 + 0.65 * max(0.0, dot(uN, normalize(vue)));
+    col = uCouleur * tete2;
+  } else if (uMode > 0.5) {
     // Panneau : on ne dessine que la matière (ni les trous, ni hors du contour).
     vec3 X = vPos - uMoiO;
     vec2 a = vec2(dot(X, uMoiU), dot(X, uMoiV)) * uMoiA.xy + uMoiA.zw;
@@ -165,9 +170,11 @@ export function atlasDecoupes(panneaux, pochoirs, taille = 2048) {
     x.globalCompositeOperation = 'source-over';
     x.fillStyle = '#00ff00'; chemin([P.contour]); x.fill();
     const po = parId.get(P.id);
-    if (P.role === 'pochoir' && po?.boucles?.length) {
+    // Trous, et zone ouverte au bord libre (applique) : la lumière passe.
+    const trous = po ? (po.ouvert ? po.boucles.concat([po.ouvert]) : po.boucles) : [];
+    if (P.role === 'pochoir' && trous.length) {
       x.globalCompositeOperation = 'lighter';
-      x.fillStyle = '#ff0000'; chemin(po.boucles); x.fill('evenodd');
+      x.fillStyle = '#ff0000'; chemin(trous); x.fill('evenodd');
     }
     return { A: [s / taille, s / taille, ox / taille, oy / taille], B: [(cx + 1) / taille, (cy + 1) / taille, (cx + cw - 1) / taille, (cy + ch - 1) / taille] };
   });
@@ -228,15 +235,28 @@ export function creerVue3D() {
     quad([-W2, bas, z0], [W2, bas, z0], [W2, bas, D], [-W2, bas, D], { n: [0, 1, 0], couleur: ALBEDO.sol, mode: 0 });
     quad([-W2, haut, z0], [W2, haut, z0], [W2, haut, D], [-W2, haut, D], { n: [0, -1, 0], couleur: ALBEDO.plafond, mode: 0 });
     // Panneaux : face intérieure (éclairée par la LED, peinte en noir) et face extérieure.
-    const ep = Math.max(0, +p.boite.epaisseur || 0), acry = p.fabrication.mode === 'gravure';
+    const ep = Math.max(0, +p.boite.epaisseur || 0), acry = p.fabrication.mode === 'gravure', app = p.boite.type === 'applique';
     panneaux.forEach((P, i) => {
       const R = P.repere, b = boiteDe(P.contour);
       const coin = (x, y, z) => [0, 1, 2].map((k) => R.O[k] + R.u[k] * x + R.v[k] * y + R.n[k] * z);
       const neg = [-R.n[0], -R.n[1], -R.n[2]];
-      quad(coin(b.x0, b.y0, 0), coin(b.x1, b.y0, 0), coin(b.x1, b.y1, 0), coin(b.x0, b.y1, 0), { n: neg, couleur: acry ? ALBEDO.acrylique : ALBEDO.interieur, mode: 1, i, O: R.O });
+      quad(coin(b.x0, b.y0, 0), coin(b.x1, b.y0, 0), coin(b.x1, b.y1, 0), coin(b.x0, b.y1, 0), { n: neg, couleur: app && P.role === 'fond' ? ALBEDO.image : acry ? ALBEDO.acrylique : ALBEDO.interieur, mode: 1, i, O: R.O }); // applique : le fond porte l'image
       const Oe = coin(0, 0, ep);
       quad(coin(b.x0, b.y0, ep), coin(b.x1, b.y0, ep), coin(b.x1, b.y1, ep), coin(b.x0, b.y1, ep), { n: R.n, couleur: acry ? ALBEDO.acrylique : ALBEDO.mdf, mode: 2, i, O: Oe });
     });
+    // Applique : la tige qui porte la LED, de la LED au fond (section carrée du diamètre de la tige).
+    if (p.boite.type === 'applique') {
+      const fond = panneaux.find((P) => P.role === 'fond');
+      const r = Math.max(1, reglagesAssemblage(p.assemblage).tige || 3) / 2, z1 = fond ? fond.distance : 0;
+      if (z1 > 0) {
+        const T = ALBEDO.tige;
+        quad([-r, -r, 0], [r, -r, 0], [r, -r, z1], [-r, -r, z1], { n: [0, -1, 0], couleur: T, mode: 3 });
+        quad([-r, r, 0], [-r, r, z1], [r, r, z1], [r, r, 0], { n: [0, 1, 0], couleur: T, mode: 3 });
+        quad([-r, -r, 0], [-r, -r, z1], [-r, r, z1], [-r, r, 0], { n: [-1, 0, 0], couleur: T, mode: 3 });
+        quad([r, -r, 0], [r, r, 0], [r, r, z1], [r, -r, z1], { n: [1, 0, 0], couleur: T, mode: 3 });
+        quad([-r, -r, 0], [-r, r, 0], [r, r, 0], [r, -r, 0], { n: [0, 0, -1], couleur: T, mode: 3 });
+      }
+    }
     // Rayons : de la LED aux coins des zones éclairées, et contour des zones sur les surfaces.
     const lignes = [];
     for (const P of scene.panneaux) for (const z of P.zones) {
@@ -256,16 +276,30 @@ export function creerVue3D() {
   function ajusterCamera() {
     if (!scene) return;
     const D = scene.projet.mur.distance;
-    cam.cible = [0, 0, D * 0.5]; cam.distance = D * 2.3; cam.lacet = -0.55; cam.tangage = 0.28; cam.fov = 1.05;
+    if (scene.projet.boite.type === 'applique') {
+      // Applique : le cadre est contre le mur, l'image l'entoure. On regarde le mur de trois quarts.
+      const e = etendueImage();
+      cam.cible = [0, 0, D * 0.8]; cam.distance = Math.max(300, e * 2.6); cam.lacet = -0.42; cam.tangage = 0.22; cam.fov = 1.05;
+    } else { cam.cible = [0, 0, D * 0.5]; cam.distance = D * 2.3; cam.lacet = -0.55; cam.tangage = 0.28; cam.fov = 1.05; }
     ajuste = true;
+  }
+  /* Demi-largeur de la zone éclairée sur les surfaces (pour cadrer la caméra). */
+  function etendueImage() {
+    let e = 0;
+    for (const P of scene.panneaux) for (const z of P.zones) for (const q of z.poly) e = Math.max(e, Math.abs(q[0]), Math.abs(q[1]));
+    return Math.min(e || 300, scene.projet.mur.largeur / 2);
   }
   function preReglage(id) {
     if (!scene) return;
     const D = scene.projet.mur.distance, t = Math.max(...panneaux.map((P) => Math.max(P.taille.l, P.taille.h)), 100);
     if (id === 'piece') ajusterCamera();
+    else if (id === 'lampe' && scene.projet.boite.type === 'applique') { cam.cible = [0, 0, D * 0.75]; cam.distance = Math.max(D * 3, t * 3.4); cam.lacet = -0.5; cam.tangage = 0.3; cam.fov = 0.8; }
     else if (id === 'lampe') { cam.cible = [0, 0, t * 0.3]; cam.distance = t * 4.2; cam.lacet = -0.7; cam.tangage = 0.45; cam.fov = 0.8; }
     // Le mur vu de derrière la lampe, en grand angle (l'image est bien plus large que la distance au mur).
-    else if (id === 'mur') { cam.cible = [0, 0, D]; cam.distance = D * 2.4; cam.lacet = 0; cam.tangage = 0.06; cam.fov = 1.3; }
+    else if (id === 'mur') {
+      const app = scene.projet.boite.type === 'applique';
+      cam.cible = [0, 0, D]; cam.distance = app ? Math.max(D * 2.4, etendueImage() * 1.9) : D * 2.4; cam.lacet = 0; cam.tangage = app ? 0 : 0.06; cam.fov = 1.3;
+    }
     ajuste = id === 'piece';
     rafraichir();
   }
@@ -326,7 +360,7 @@ export function creerVue3D() {
       gl.uniform3fv(u.uN, q.n);
       gl.uniform3fv(u.uCouleur, q.couleur);
       gl.uniform1f(u.uMode, q.mode);
-      if (q.mode > 0) {
+      if (q.mode > 0.5 && q.mode < 2.5) {
         const P = panneaux[q.i];
         gl.uniform3fv(u.uMoiO, q.O); gl.uniform3fv(u.uMoiU, P.repere.u); gl.uniform3fv(u.uMoiV, P.repere.v);
         gl.uniform4fv(u.uMoiA, cases[q.i].A); gl.uniform4fv(u.uMoiB, cases[q.i].B);

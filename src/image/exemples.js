@@ -16,7 +16,40 @@ function etoile(x, cx, cy, r, branches = 5, creux = 0.45, angle = -Math.PI / 2) 
   x.closePath(); x.fill();
 }
 
+/* Sapin dont le pied est en (0, 0) et la pointe vers −y (repère du canvas, déjà tourné). */
+function sapin(x, h, w) {
+  x.fillRect(-w * 0.06, -h * 0.14, w * 0.12, h * 0.16);
+  for (let k = 0; k < 4; k++) {
+    const y0 = -h * 0.1 - k * h * 0.21, ww = w * (1 - k * 0.2);
+    x.beginPath(); x.moveTo(-ww / 2, y0); x.lineTo(ww / 2, y0); x.lineTo(0, y0 - h * 0.37); x.closePath(); x.fill();
+  }
+}
+
 const DESSINS = {
+  couronne: {
+    nom: 'Couronne de sapins (applique)',
+    // Proportions de la zone que couvrent les 4 côtés d'une applique (cadre 100 × 130) : le cadre en occupe
+    // à peu près 1/5,3 en largeur et en hauteur, au centre (rapport distance au mur / distance au bord libre).
+    taille: [1230, 1600],
+    dessiner(x, L, H) {
+      const r = aleatoire(23), cx = L / 2, cy = H / 2, k = 1 / 5.3, fx = k * L / 2, fy = k * H / 2;
+      x.fillStyle = '#fff'; x.fillRect(0, 0, L, H);
+      x.fillStyle = '#000';
+      // Ombre du cadre et de sa bande pleine, puis des sapins tout autour, la pointe vers l'extérieur.
+      x.fillRect(cx - 1.4 * fx, cy - 1.4 * fy, 2.8 * fx, 2.8 * fy);
+      const cotes = [
+        { a: 0, n: 6, pied: (t) => [cx + t * 1.25 * fx, cy - 1.32 * fy], long: fy },
+        { a: Math.PI, n: 6, pied: (t) => [cx - t * 1.25 * fx, cy + 1.32 * fy], long: fy },
+        { a: -Math.PI / 2, n: 8, pied: (t) => [cx - 1.32 * fx, cy - t * 1.25 * fy], long: fx },
+        { a: Math.PI / 2, n: 8, pied: (t) => [cx + 1.32 * fx, cy + t * 1.25 * fy], long: fx },
+      ];
+      for (const c of cotes) for (let i = 0; i < c.n; i++) {
+        const t = -1 + (2 * i + 1) / c.n + (r() - 0.5) * 0.12, [px, py] = c.pied(t);
+        const hh = c.long * (1.6 + r() * 1.5), ww = Math.min(hh * (0.36 + r() * 0.08), (c === cotes[0] || c === cotes[1] ? 2.5 * fx : 2.5 * fy) / c.n * 1.5);
+        x.save(); x.translate(px, py); x.rotate(c.a); sapin(x, hh, ww); x.restore();
+      }
+    },
+  },
   ciel: {
     nom: 'Ciel étoilé',
     dessiner(x, L, H) {
@@ -95,6 +128,7 @@ export const EXEMPLES = Object.fromEntries(Object.entries(DESSINS).map(([id, d])
 export async function creerExemple(id, L = 2000, H = 1250) {
   const d = DESSINS[id];
   if (!d) throw new Error('Exemple inconnu');
+  if (d.taille) [L, H] = d.taille;
   const c = document.createElement('canvas');
   c.width = L; c.height = H;
   d.dessiner(c.getContext('2d'), L, H);

@@ -19,7 +19,7 @@ const AIDE_ACCES = {
   couvercle: 'Fond amovible : ses créneaux ont 0,15 mm de jeu en plus ; on l\'emboîte sans colle pour accéder à la LED.',
   trappe: 'Trappe : une ouverture dans le fond, fermée par une plaque vissée (4 vis de 2 mm) qui porte le support de LED.',
 };
-const cle = (p, s) => [p.assemblage.joint, p.assemblage.acces, p.assemblage.interrupteur, p.assemblage.support, s?.panneaux.some((P) => P.role === 'fond')].join('|');
+const cle = (p, s) => [p.boite.type === 'applique', p.assemblage.fixation, p.assemblage.joint, p.assemblage.acces, p.assemblage.interrupteur, p.assemblage.support, s?.panneaux.some((P) => P.role === 'fond')].join('|');
 
 export function panneauMontage() {
   const corps = h('div', { style: 'display:grid;gap:12px' });
@@ -46,7 +46,8 @@ export function panneauMontage() {
       infoAretes.textContent = t;
     }
     const sp = a.fond?.support;
-    infoSupport.textContent = !a.fond ? '' : !sp || sp.type === 'aucun' ? 'Pas de support : la LED se colle au repère gravé.'
+    infoSupport.textContent = !a.fond ? '' : sp?.type === 'tige' ? `Tige : Ø ${f1(a.fond.tige?.d || 0, 1)} mm, ${f1(a.fond.tige?.longueur || 0, 1)} mm de long (fond compris). LED à ${f1(a.fond.zLed, 1)} mm du fond.${a.fond.fixations?.length ? ` ${a.fond.fixations.length} trou${a.fond.fixations.length > 1 ? 's' : ''} de suspension${a.fond.fixations.length === 2 ? `, entraxe ${f1(Math.abs(a.fond.fixations[1][0] - a.fond.fixations[0][0]), 1)} mm` : ''}.` : ''}`
+      : !sp || sp.type === 'aucun' ? 'Pas de support : la LED se colle au repère gravé.'
       : sp.type === 'croix' ? `Support en croix : 2 plaques de ${f1(sp.largeur, 0)} × ${f1(sp.hauteur, 1)} mm, emboîtées à mi-hauteur, tenons dans ${a.fond.trappe ? 'la trappe' : 'le fond'}. LED à ${f1(sp.zObtenu, 1)} mm du fond.`
         : `Support en cales : ${sp.n} carré${sp.n > 1 ? 's' : ''} de ${f1(sp.largeur, 0)} mm collé${sp.n > 1 ? 's' : ''} en pile. LED à ${f1(sp.zObtenu, 1)} mm du fond${Math.abs(sp.ecart) > 0.05 ? ` (${sp.ecart > 0 ? '+' : ''}${f1(sp.ecart, 1)} mm)` : ''}.`;
   }
@@ -65,7 +66,14 @@ export function panneauMontage() {
     blocs.push(groupe('Trait laser',
       champ(L, { libelle: 'Kerf (largeur du trait)', chemin: 'assemblage.kerf', min: 0, max: 1, pas: 0.01, dec: 2 }),
       h('p', { class: 'aide' }, 'Le laser enlève un peu de matière : les contours sont agrandis et les trous réduits de la moitié du kerf, pour des créneaux bien serrés et des trous à la bonne taille. Pour le mesurer : découpe un carré de 20 mm et mesure-le (kerf = 20 − mesure). Souvent 0,1 à 0,2 mm.')));
-    if (aFond) {
+    if (aFond && p.boite.type === 'applique') {
+      blocs.push(groupe('Fond (contre le mur)',
+        champ(L, { libelle: 'Diamètre de la tige', chemin: 'assemblage.tige', min: 0, max: 20, pas: 0.5, dec: 1, titre: 'Tube rigide qui porte la LED (les fils passent dedans). 0 : pas de trou' }),
+        champ(L, { libelle: 'Hauteur de la puce', chemin: 'assemblage.hauteurPuce', min: 0, max: 50, pas: 0.1, dec: 2, titre: 'Du bout de la tige jusqu\'au point qui éclaire' }),
+        caseACocher(L, { libelle: 'Trous de suspension (vis)', chemin: 'assemblage.fixation' }),
+        infoSupport,
+        h('p', { class: 'aide' }, 'Le fond est collé aux côtés. Les trous de suspension, en trou de serrure, s\'accrochent sur deux vis à tête. L\'interrupteur se met sur le câble.')));
+    } else if (aFond) {
       blocs.push(groupe('Fond',
         h('div', { class: 'ligne-choix' }, h('span', { class: 'etiquette' }, 'Accès à la LED'),
           segmente(L, { libelle: 'Accès à la LED', chemin: 'assemblage.acces', options: [['colle', 'Collé'], ['couvercle', 'Amovible'], ['trappe', 'Trappe']] })),

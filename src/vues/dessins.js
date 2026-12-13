@@ -26,7 +26,20 @@ export function dessinerMur(scene, { affichage = 'zones', calcul = null, compare
   const f = (p) => [p[0], -p[1]];
   const cadres = scene.surfaces.map((S) => boiteDe(S.cadre));
   const tout = unionBoites(cadres);
-  const u = Math.max(tout.l, tout.h) / 75;
+  // Applique : l'image entoure un petit cadre fixé au mur ; on cadre la vue sur elle, pas sur toute la pièce.
+  const app = scene.projet.boite.type === 'applique';
+  let vue = tout;
+  if (app) {
+    const bs = scene.panneaux.flatMap((P) => P.zones.map((z) => boiteDe(z.poly)));
+    const im0 = scene.projet.image;
+    if (im0.mode === 'continue' && im0.source) { const l = im0.largeur, hh = l * im0.source.h / im0.source.l; bs.push({ x0: im0.x - l / 2, y0: im0.y - hh / 2, x1: im0.x + l / 2, y1: im0.y + hh / 2 }); }
+    if (bs.length) {
+      const b = unionBoites(bs), m = Math.max(b.l, b.h) * 0.08;
+      const x0 = Math.max(tout.x0, b.x0 - m), x1 = Math.min(tout.x1, b.x1 + m), y0 = Math.max(tout.y0, b.y0 - m), y1 = Math.min(tout.y1, b.y1 + m);
+      if (x1 > x0 && y1 > y0) vue = { x0, y0, x1, y1, l: x1 - x0, h: y1 - y0 };
+    }
+  }
+  const u = Math.max(vue.l, vue.h) / 75;
   let html = `<defs><pattern id="hachure" width="${r(u * 0.8)}" height="${r(u * 0.8)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${r(u * 0.3)}" height="${r(u * 0.8)}" fill="var(--danger)" opacity=".6"/></pattern></defs>`;
 
   scene.surfaces.forEach((S, i) => {
@@ -54,6 +67,17 @@ export function dessinerMur(scene, { affichage = 'zones', calcul = null, compare
     html += image(rasterSimulation(sim, affichage === 'image' ? 'cible' : 'lumiere', scene.led.couleur));
   }
   html += texte(murB.x0, -murB.y0, 'Sol', 12, { ancre: 'start', opacite: 0.6, dx: 0.6, dy: -0.9 });
+  // Applique : le cadre posé sur le mur (le fond et l'épaisseur des côtés) cache le mur derrière lui.
+  let cadreApplique = '';
+  if (app) {
+    const fd = scene.panneaux.find((P) => P.role === 'fond');
+    if (fd) {
+      const e = Math.max(0, +scene.projet.boite.epaisseur || 0), b = boiteDe(fd.coins.map((X) => [X[0], X[1]]));
+      cadreApplique = `<rect x="${r(b.x0 - e)}" y="${r(-b.y1 - e)}" width="${r(b.l + 2 * e)}" height="${r(b.h + 2 * e)}" fill="var(--materiau)" stroke="var(--fg)" stroke-width="1.5" ${NSE}/>`
+        + `<rect x="${r(b.x0)}" y="${r(-b.y1)}" width="${r(b.l)}" height="${r(b.h)}" fill="none" stroke="var(--fg)" stroke-opacity=".5" stroke-width="0.8" ${NSE}/>`
+        + texte(b.x0 + b.l / 2, -b.y0, 'Cadre', 11, { opacite: 0.75, dy: -0.9 });
+    }
+  }
 
   // Zones éclairées par chaque panneau
   let etiquettes = '';
@@ -87,6 +111,7 @@ export function dessinerMur(scene, { affichage = 'zones', calcul = null, compare
   const c = scene.mesures.centrale;
   if (c && c.surface === 'mur' && zones) etiquettes += texte(c.boite.x0 + c.boite.l / 2, -c.boite.y1, `${mm(c.boite.l)} × ${mm(c.boite.h)} mm`, 12, { dy: -0.8 });
 
+  html += cadreApplique;
   // Repères : point en face de la LED, axe de la lampe
   const cr = u * 0.6;
   html += `<path d="M${-cr} 0H${cr}M0 ${-cr}V${cr}" stroke="var(--fg)" stroke-width="1.5" ${NSE}/>`;
@@ -94,10 +119,10 @@ export function dessinerMur(scene, { affichage = 'zones', calcul = null, compare
   if (ax && Math.hypot(ax[0], ax[1]) > 1) html += `<circle cx="${r(ax[0])}" cy="${r(-ax[1])}" r="${r(cr * 0.8)}" fill="none" stroke="var(--accent)" stroke-width="2" ${NSE}/>`;
 
   // Échelle
-  const ech = 500, ex = murB.x1 - u * 1 - ech, ey = -murB.y0 - u * 1.2;
-  html += `<path d="M${r(ex)} ${r(ey)}h${ech}" stroke="var(--fg)" stroke-width="3" ${NSE}/>` + texte(ex + ech / 2, ey, '500 mm', 11, { dy: -0.9 });
+  const ech = app ? 100 : 500, ex = vue.x1 - u * 1 - ech, ey = -vue.y0 - u * 1.2;
+  html += `<path d="M${r(ex)} ${r(ey)}h${ech}" stroke="var(--fg)" stroke-width="3" ${NSE}/>` + texte(ex + ech / 2, ey, `${ech} mm`, 11, { dy: -0.9 });
 
-  return { html: html + etiquettes, boite: { x: tout.x0, y: -tout.y1, l: tout.l, h: tout.h } };
+  return { html: html + etiquettes, boite: { x: vue.x0, y: -vue.y1, l: vue.l, h: vue.h } };
 }
 
 /* ---------- Vue de la boîte (trois vues, repère de la boîte) ---------- */
@@ -132,6 +157,11 @@ export function dessinerBoite(scene, portrait) {
     for (const P of ordre) {
       if (P.fenetreBoite && !estOpaque(P)) s += `<polygon points="${pts(P.fenetreBoite, V.f)}" fill="${P.couleur}" fill-opacity=".12" stroke="${P.couleur}" stroke-dasharray="4 3" stroke-width="1" ${NSE}/>`;
       s += `<polygon points="${pts(P.coinsBoite, V.f)}" fill="none" stroke="${estOpaque(P) ? 'var(--muted)' : P.couleur}" stroke-width="${P.role === 'ouverture' ? 1 : 2}" stroke-linejoin="round" ${NSE}/>`;
+    }
+    // Applique : la tige qui porte la LED, plantée dans le fond (Z = 0).
+    if (scene.projet.boite.type === 'applique') {
+      const a = V.f(L), e = V.f([L[0], L[1], 0]);
+      s += `<line x1="${r(a[0])}" y1="${r(a[1])}" x2="${r(e[0])}" y2="${r(e[1])}" stroke="var(--muted)" stroke-width="3" stroke-linecap="round" ${NSE}/>`;
     }
     const l = V.f(L), rl = Math.max(scene.led.taille / 2, u * 0.25);
     s += `<circle cx="${r(l[0])}" cy="${r(l[1])}" r="${r(rl * 2.2)}" fill="${scene.led.couleur}" opacity=".35"/><circle cx="${r(l[0])}" cy="${r(l[1])}" r="${r(rl)}" fill="${scene.led.couleur}" stroke="var(--accent)" stroke-width="1.5" ${NSE}/>`;
@@ -182,12 +212,19 @@ function enveloppe(points) {
 }
 
 export function dessinerEnsemble(scene, portrait) {
-  const m = scene.projet.mur, D = m.distance, Hc = m.distancePlafond, W2 = m.largeur / 2;
+  const m = scene.projet.mur, D = m.distance;
+  // Applique : la lampe est collée au mur, on cadre sur l'image qui l'entoure (et pas sur toute la pièce).
+  const app = scene.projet.boite.type === 'applique';
+  let E = 0;
+  if (app) for (const P of scene.panneaux) for (const z of P.zones) for (const q of z.poly) E = Math.max(E, Math.abs(q[0]), Math.abs(q[1]));
+  E = Math.min(Math.max(E * 1.1, 150), m.largeur / 2);
+  const Hc = app ? Math.min(m.distancePlafond, E) : m.distancePlafond, Hs = app ? Math.min(m.hauteurLed, E) : m.hauteurLed;
+  const W2 = app ? E : m.largeur / 2, recul = app ? E * 0.45 : Math.max(300, D * 0.35);
   const vues = [
-    { titre: 'Vue de dessus (le mur est en haut)', f: (p) => [p[0], -p[2]], cadre: [[-W2, -D * 0.25], [W2, D * 1.05]].map(([x, z]) => [x, -z]) },
-    { titre: 'Vue de côté (le mur est à droite)', f: (p) => [p[2], -p[1]], cadre: [[-Math.max(300, D * 0.35), -m.hauteurLed], [D, Hc]].map(([z, y]) => [z, -y]) },
+    { titre: 'Vue de dessus (le mur est en haut)', f: (p) => [p[0], -p[2]], cadre: [[-W2, app ? -recul : -D * 0.25], [W2, D * 1.05]].map(([x, z]) => [x, -z]) },
+    { titre: 'Vue de côté (le mur est à droite)', f: (p) => [p[2], -p[1]], cadre: [[-recul, -Hs], [D, Hc]].map(([z, y]) => [z, -y]) },
   ];
-  const u = Math.max(D, m.largeur / 2, Hc + m.hauteurLed) / 40;
+  const u = (app ? E : Math.max(D, m.largeur / 2, Hc + m.hauteurLed)) / 40;
   let html = '', x0 = 0, y0 = 0;
   const boites = [];
   vues.forEach((V, i) => {
@@ -197,8 +234,11 @@ export function dessinerEnsemble(scene, portrait) {
       s += `<line x1="${-W2}" y1="${-D}" x2="${W2}" y2="${-D}" stroke="var(--fg)" stroke-width="3" ${NSE}/>` + texte(W2, -D, 'Mur', 13, { ancre: 'end', gras: true, dy: -0.8 });
     } else {
       const zmin = bc.x0;
-      s += `<path d="M${r(zmin)} ${m.hauteurLed}H${D}V${-Hc}H${r(zmin)}" fill="none" stroke="var(--fg)" stroke-width="3" ${NSE}/>`;
-      s += texte(D, -Hc / 2, 'Mur', 13, { ancre: 'end', gras: true, dx: -0.4 }) + texte(zmin, m.hauteurLed, 'Sol', 12, { ancre: 'start', opacite: 0.7, dx: 0.4, dy: -0.8 }) + texte(zmin, -Hc, m.plafond ? 'Plafond (projeté)' : 'Plafond', 12, { ancre: 'start', opacite: 0.7, dx: 0.4, dy: 1.1 });
+      if (app) s += `<line x1="${r(D)}" y1="${r(Hs)}" x2="${r(D)}" y2="${r(-Hc)}" stroke="var(--fg)" stroke-width="3" ${NSE}/>` + texte(D, -Hc, 'Mur', 13, { ancre: 'end', gras: true, dx: -0.4, dy: 1.1 });
+      else {
+        s += `<path d="M${r(zmin)} ${m.hauteurLed}H${D}V${-Hc}H${r(zmin)}" fill="none" stroke="var(--fg)" stroke-width="3" ${NSE}/>`;
+        s += texte(D, -Hc / 2, 'Mur', 13, { ancre: 'end', gras: true, dx: -0.4 }) + texte(zmin, m.hauteurLed, 'Sol', 12, { ancre: 'start', opacite: 0.7, dx: 0.4, dy: -0.8 }) + texte(zmin, -Hc, m.plafond ? 'Plafond (projeté)' : 'Plafond', 12, { ancre: 'start', opacite: 0.7, dx: 0.4, dy: 1.1 });
+      }
     }
     // Faisceaux : du point LED vers chaque zone éclairée
     for (const P of scene.panneaux) for (const z of P.zones) {
@@ -208,13 +248,14 @@ export function dessinerEnsemble(scene, portrait) {
       s += `<polygon points="${pts(env, (p) => p)}" fill="${P.couleur}" fill-opacity=".14" stroke="${P.couleur}" stroke-opacity=".5" stroke-width="1" ${NSE}/>`;
     }
     for (const P of scene.panneaux) s += `<polygon points="${pts(P.coins, V.f)}" fill="none" stroke="${estOpaque(P) ? 'var(--muted)' : P.couleur}" stroke-width="2" ${NSE}/>`;
+    if (app) { const fd = scene.panneaux.find((P) => P.role === 'fond'), e = V.f([0, 0, fd ? fd.distance : 0]); s += `<line x1="0" y1="0" x2="${r(e[0])}" y2="${r(e[1])}" stroke="var(--muted)" stroke-width="3" stroke-linecap="round" ${NSE}/>`; }
     s += `<circle cx="0" cy="0" r="${r(u * 0.3)}" fill="${scene.led.couleur}" stroke="var(--accent)" stroke-width="1.5" ${NSE}/>`;
     s += texte(0, 0, 'LED', 11, { ancre: 'start', dx: 0.8, dy: 1.1 });
     const dx = x0 - bc.x0, dy = y0 - bc.y0;
     html += `<g transform="translate(${r(dx)} ${r(dy)})">${s}</g>`;
     html += texte(x0 + bc.l / 2, y0, V.titre, 12, { opacite: 0.75, gras: true, dy: -1.3 });
     boites.push({ x0, y0: y0 - u * 2.2, x1: x0 + bc.l, y1: y0 + bc.h });
-    if (portrait) y0 += bc.h + u * 4; else x0 += bc.l + u * 3;
+    if (portrait) y0 += bc.h + u * 4; else x0 += bc.l + u * (app ? 14 : 3); // applique : vues étroites, titres plus larges
   });
   const tb = unionBoites(boites);
   return { html, boite: { x: tb.x0, y: tb.y0, l: tb.l, h: tb.h } };
@@ -291,7 +332,7 @@ export function dessinerPochoirs(calcul, portrait, { pointA = null } = {}) {
     let bilan;
     if (po.role !== 'pochoir') {
       const sp = asm?.fond?.support;
-      bilan = po.role === 'fond' ? (sp && sp.type !== 'aucun' ? `fond · support ${sp.type === 'croix' ? 'en croix' : 'en cales'}` : 'fond · repère LED') : 'plein';
+      bilan = po.role === 'fond' ? (sp?.type === 'tige' ? 'fond · tige de la LED, suspension' : sp && sp.type !== 'aucun' ? `fond · support ${sp.type === 'croix' ? 'en croix' : 'en cales'}` : 'fond · repère LED') : 'plein';
     }
     else {
       bilan = `${s.trous} ${gravure ? 'zone' : 'trou'}${s.trous > 1 ? 's' : ''}`;

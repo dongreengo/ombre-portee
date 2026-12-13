@@ -3,7 +3,7 @@
    Fonction pure : même projet → même résultat. Utilisée par l'interface et par les tests. */
 import { RAD, ajouter, soustraire, fois, scalaire, vectoriel, norme, unitaire, moyenne, rotation, m3Vecteur, m3Transposee } from './vec.js';
 import { homographie, inverser, projeterPoint, pointSurface, grossissement, etirements } from './homographie.js';
-import { aire, centroide, boite, unionBoites, couperDemiEspace, intersectionConvexe, retrecirConvexe } from './polygone.js';
+import { aire, centroide, boite, unionBoites, couperDemiEspace, intersectionConvexe, retrecirConvexe, retrecirCotes } from './polygone.js';
 import { panneauxBoite, repereLocal } from './lampe.js';
 
 /* Surfaces de projection, dans le repère monde.
@@ -42,6 +42,11 @@ export function surfaces(mur) {
 const PERTE_SIGNALEE = 0.02;
 
 export function calculerScene(p) {
+  // Applique : le mur est celui du cadre (distance déduite de la LED et du fond), la lampe le regarde de face.
+  if (p.boite.type === 'applique') {
+    const D = Math.max(1, Math.round((Math.max(0, +p.boite.epaisseur || 0) - p.led.z) * 1e4) / 1e4);
+    if (p.mur.distance !== D || p.mur.lacet || p.mur.tangage) p = { ...p, mur: { ...p.mur, distance: D, lacet: 0, tangage: 0 } };
+  }
   const R = rotation(p.mur.lacet, p.mur.tangage, 0), Rt = m3Transposee(R);
   const L = [p.led.x, p.led.y, p.led.z];
   const versMonde = (X) => m3Vecteur(R, soustraire(X, L));
@@ -59,11 +64,14 @@ export function calculerScene(p) {
     const versUV = (X) => { const d = soustraire(X, O); return [scalaire(d, u), scalaire(d, v)]; };
     const depuisUV = (q) => ajouter(O, ajouter(fois(u, q[0]), fois(v, q[1])));
     const contour = coins.map(versUV);
-    const fenetre = pb.role === 'ouverture' ? contour.map((q) => [q[0], q[1]]) : retrecirConvexe(contour, p.boite.bord);
+    // Bord libre (applique) : pas de marge de ce côté, la découpe peut l'ouvrir.
+    const fenetre = pb.role === 'ouverture' ? contour.map((q) => [q[0], q[1]])
+      : pb.bordLibre != null ? retrecirCotes(contour, contour.map((_, i) => (i === pb.bordLibre ? 0 : p.boite.bord)))
+        : retrecirConvexe(contour, p.boite.bord);
     const P = {
       id: pb.id, nom: pb.nom, role: pb.role, couleur: pb.couleur,
       repere, repereExt: { O: ajouter(O, fois(n, ep)), u, v, n },
-      coins, contour, fenetre,
+      coins, contour, fenetre, bordLibre: pb.bordLibre ?? null,
       coinsBoite: pb.coins,
       fenetreBoite: fenetre ? fenetre.map((q) => versBoite(depuisUV(q))) : null,
       distance: scalaire(n, O), // distance de la LED au plan intérieur du panneau

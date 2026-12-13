@@ -45,12 +45,13 @@ function normaleExterieure(coins, interieur) {
   return n;
 }
 
-function panneau(id, nom, role, coins, interieur, haut, couleur) {
-  return { id, nom, role, coins, normale: normaleExterieure(coins, interieur), haut, couleur: couleur || COULEURS[id] };
+function panneau(id, nom, role, coins, interieur, haut, couleur, bordLibre = null) {
+  return { id, nom, role, coins, normale: normaleExterieure(coins, interieur), haut, couleur: couleur || COULEURS[id], bordLibre };
 }
 
 /* Liste des panneaux, dans le repère de la boîte.
-   role : 'pochoir' (découpé), 'ouverture' (trou de face de la pyramide), 'fond' et 'plein' (ne projettent rien). */
+   role : 'pochoir' (découpé), 'ouverture' (trou de face de la pyramide), 'fond' et 'plein' (ne projettent rien).
+   bordLibre : n° du côté du contour qui n'est relié à rien (applique) : la découpe peut l'ouvrir. */
 export const estOpaque = (P) => P.role === 'fond' || P.role === 'plein';
 export function panneauxBoite(p) {
   const b = p.boite, L = [p.led.x, p.led.y, p.led.z];
@@ -71,6 +72,22 @@ export function panneauxBoite(p) {
       const coins = [coin(-l, h), coin(l, h), coin(l, -h), coin(-l, -h)];
       return panneau(f.id, f.nom || 'Panneau ' + (i + 1), 'pochoir', coins, L, V, COULEURS_LIBRES[i % COULEURS_LIBRES.length]);
     });
+  }
+
+  if (b.type === 'applique') {
+    // Cadre plaqué contre le mur : fond en Z = 0 (face intérieure), côtés jusqu'au bord libre en Z = −profondeur.
+    // Chaque côté est dessiné vu de dehors, bord libre en haut (v vers la pièce) ; son côté n° 2 est le bord libre.
+    const P = Math.max(1, b.profondeur), l = b.face.l / 2, h = b.face.h / 2, V = [0, 0, -1];
+    const FHG = [-l, h, 0], FHD = [l, h, 0], FBD = [l, -h, 0], FBG = [-l, -h, 0];
+    const RHG = [-l, h, -P], RHD = [l, h, -P], RBD = [l, -h, -P], RBG = [-l, -h, -P];
+    const centre = [0, 0, -P / 2];
+    return [
+      panneau('haut', 'Haut', 'pochoir', [FHG, FHD, RHD, RHG], centre, V, null, 2),
+      panneau('bas', 'Bas', 'pochoir', [FBG, FBD, RBD, RBG], centre, V, null, 2),
+      panneau('gauche', 'Gauche', 'pochoir', [FHG, FBG, RBG, RHG], centre, V, null, 2),
+      panneau('droite', 'Droite', 'pochoir', [FHD, FBD, RBD, RHD], centre, V, null, 2),
+      panneau('fond', 'Fond', 'fond', [FHG, FHD, FBD, FBG], centre, Y),
+    ];
   }
 
   // pyramide tronquée ou boîte droite

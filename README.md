@@ -3,7 +3,7 @@
 Générateur de pochoirs pour lampes à projection d'ombre. On donne l'image voulue sur le mur, l'appli calcule les panneaux à découper au laser.
 Appli web installable (PWA), qui marche hors ligne, sur PC et sur téléphone Android. Les projets restent sur l'appareil.
 
-> **État : version 0.5.0, les 5 étapes du plan sont faites.** On dimensionne la lampe, on choisit l'image voulue sur le mur, et l'appli calcule des pochoirs **fabricables** (ponts, épaisseur, netteté, matière minimale, ou acrylique gravé) et toutes les pièces de la boîte (créneaux ou biseaux, kerf, fond équipé, notice). Elle simule fidèlement la lumière sur le mur (pénombre de la LED, couleur), la montre en **3D** et en **avant / après**, et exporte les fichiers de découpe (SVG en mm pour LightBurn, PNG, patron carton). Il existe aussi un APK Android.
+> **État : version 0.6.0.** Les 5 étapes du plan sont faites, plus un nouveau type de lampe : l'**applique** (cadre fixé au mur, LED sur une tige, silhouette tout autour du cadre). On dimensionne la lampe, on choisit l'image voulue sur le mur, et l'appli calcule des pochoirs **fabricables** (ponts, épaisseur, netteté, matière minimale, ou acrylique gravé) et toutes les pièces de la boîte (créneaux ou biseaux, kerf, fond équipé, notice). Elle simule fidèlement la lumière sur le mur (pénombre de la LED, couleur), la montre en **3D** et en **avant / après**, et exporte les fichiers de découpe (SVG en mm pour LightBurn, PNG, patron carton). Il existe aussi un APK Android.
 
 ## Principe
 
@@ -15,6 +15,7 @@ La lampe est une boîte avec une seule LED à l'intérieur. Ses panneaux sont d�
 - Deux panneaux voisins partagent une arête, qui tombe sur la même ligne du mur : les images se raccordent. Seul le « bord non découpé » laisse un fin joint d'ombre entre les zones.
 - Pour chaque panneau, l'appli parcourt une grille fine (0,125 mm par défaut) et lit l'image à l'endroit exact du mur où tombe chaque point. Elle trace ensuite le contour, plus finement que la grille, puis le simplifie. La déformation (trapèze, étirement, plafond) est donc compensée : un carré de l'image reste carré sur le mur.
 - La « lumière simulée » refait le chemin inverse, du mur vers la LED, à travers les découpes réelles. Le pourcentage de **ressemblance** compare cette lumière à l'image voulue (IoU : part commune des zones claires).
+- **Applique** (cadre au mur) : le fond du cadre est plaqué contre le mur et porte une image ; la LED est au bout d'une tige, devant le fond, tournée vers lui. Les 4 côtés, perpendiculaires au mur, sont les pochoirs : leur ombre dessine la silhouette **sur le même mur, tout autour du cadre**. Leur bord libre (côté pièce) peut être découpé : l'appli calcule ce **profil** (comme les pointes d'une silhouette de sapins) en plus des trous. La distance LED → mur se déduit de la hauteur de la LED et de l'épaisseur du fond.
 - La simulation est **fidèle** : la LED n'est pas un point mais un disque de la taille réglée, échantillonné en 32 points. Chaque point du mur reçoit la part de ces rayons qui passe à travers les deux faces de chaque panneau : on voit la **pénombre** (bords flous) et la couleur de la LED. L'éclairement baisse vers les bords (loi en cos⁴). La légende donne la ressemblance avec et sans pénombre.
 
 ## Lancer sur le PC
@@ -29,8 +30,8 @@ Ouvrir `index.html` par double-clic ne marche pas : le navigateur bloque les mod
 
 ## Sur le téléphone
 
-- Version en ligne : https://dongreengo.github.io/ombre-portee/ (une fois le dépôt publié), puis Chrome → ⋮ → « Ajouter à l'écran d'accueil ».
-- Version APK : le dossier **Android - fichiers prêts** contient `OmbrePortee-v0.5.0-a-installer.apk` (à copier sur le téléphone et ouvrir) et le `.aab` pour Google Play. Même modèle que My Studio : l'appli ouvre la version en ligne, garde une copie hors ligne et se met à jour toute seule à chaque publication. **Elle n'affiche rien d'utile tant que le dépôt n'est pas publié sur GitHub Pages** (page 404).
+- Version en ligne : https://dongreengo.github.io/ombre-portee/, puis Chrome → ⋮ → « Ajouter à l'écran d'accueil ».
+- Version APK : le dossier **Android - fichiers prêts** contient `OmbrePortee-v0.5.0-a-installer.apk` (à copier sur le téléphone et ouvrir) et le `.aab` pour Google Play. Même modèle que My Studio : l'appli ouvre la version en ligne, garde une copie hors ligne et se met à jour toute seule à chaque publication (l'APK 0.5.0 reçoit donc la version 0.6.0 sans être reconstruit).
 - Dans l'APK, les exports (ZIP, SVG, PNG, notice) sont enregistrés dans **Téléchargements/Ombre Portée**. Le bouton retour ferme d'abord le tiroir ou le dialogue ouvert.
 - Reconstruire l'APK : double-clic sur **Android\Construire l'APK.cmd** (même clé de signature que Myfav's ; à refaire seulement si le dossier Android change, en augmentant `versionCode` dans `Android\app\build.gradle`). Pour essayer l'appli Android avec la version du PC avant publication : `Android\construire.ps1 -Test`, puis `adb reverse tcp:8771 tcp:8771` avec le téléphone branché en USB (ou l'émulateur) et Lancer Ombre Portée en route.
 
@@ -38,17 +39,17 @@ Ouvrir `index.html` par double-clic ne marche pas : le navigateur bloque les mod
 
 | Panneau | Contenu |
 |---|---|
-| **Image** | Image voulue sur le mur : une image pour tout le mur, ou une par panneau. Choisir un fichier ou un exemple (ciel étoilé, forêt, anneaux et lettres, grille de contrôle). Position et largeur sur le mur, miroir, seuil noir et blanc (automatique ou réglé), lissage, inversion, ombre ou lumière autour de l'image |
-| **Lampe** | Préréglage (pyramide de référence, cube 15 cm, panneau plat), type de boîte (pyramide tronquée, boîte droite, panneau plat, libre), dimensions intérieures, angle des panneaux (calculé ou imposé), face avant de la pyramide (ouverte, découpée ou pleine), matériau et épaisseur, bord non découpé |
-| **LED** | Préréglage (CMS 1 mm, puce 1 W, lampe de téléphone), taille de la zone qui éclaire, position X/Y/Z, couleur |
+| **Image** | Image voulue sur le mur : une image pour tout le mur, ou une par panneau. Choisir un fichier ou un exemple (couronne de sapins pour l'applique, ciel étoilé, forêt, anneaux et lettres, grille de contrôle). Position et largeur sur le mur, miroir, seuil noir et blanc (automatique ou réglé), lissage, inversion, ombre ou lumière autour de l'image |
+| **Lampe** | Préréglage (pyramide de référence, cube 15 cm, panneau plat, applique), type de boîte (pyramide tronquée, boîte droite, panneau plat, libre, applique), dimensions intérieures (applique : largeur et hauteur du cadre, hauteur des côtés), angle des panneaux (calculé ou imposé), face avant de la pyramide (ouverte, découpée ou pleine), matériau et épaisseur, bord non découpé |
+| **LED** | Préréglage (CMS 1 mm, puce 1 W, lampe de téléphone), taille de la zone qui éclaire, position X/Y/Z (applique : hauteur au-dessus du fond, décalage X/Y, dépassement du bord libre), couleur |
 | **Fabrication** | Découpe (MDF, carton) ou acrylique peint et gravé. Ponts automatiques (largeur, 1 ou 2 par îlot) et retouches à la main ; épaisseur du matériau (signaler, élargir les trous, découpe en biais) ; matière minimale entre deux découpes (signaler ou renforcer) ; netteté (détail mini par panneau, épaissir les détails trop fins) ; précision du calcul |
-| **Montage** | Assemblage des panneaux : créneaux (largeur, nombre imposé), biseaux (angle de coupe donné pour chaque arête) ou bords droits ; kerf (largeur du trait laser) ; fond : collé, amovible (créneaux avec 0,15 mm de jeu) ou trappe vissée, support de LED (croix ou cales, à la hauteur exacte de la LED), passage de câble, interrupteur rond ou rectangulaire ; notice de montage |
-| **Mur** | Distance LED → mur, lampe tournée ou inclinée, hauteur de la LED, distance au plafond, largeur du mur, plafond comme 2ᵉ surface |
+| **Montage** | Assemblage des panneaux : créneaux (largeur, nombre imposé), biseaux (angle de coupe donné pour chaque arête) ou bords droits ; kerf (largeur du trait laser) ; fond : collé, amovible (créneaux avec 0,15 mm de jeu) ou trappe vissée, support de LED (croix ou cales, à la hauteur exacte de la LED), passage de câble, interrupteur rond ou rectangulaire ; applique : diamètre de la tige, trous de suspension ; notice de montage |
+| **Mur** | Distance LED → mur (applique : calculée), lampe tournée ou inclinée, hauteur de la LED, distance au plafond, largeur du mur, plafond comme 2ᵉ surface |
 | **Mesures** | Taille de l'image, carré central, grossissement, ouverture, cône total, flou des bords, plus petit détail net ; tableau par panneau ; ressemblance image ↔ lumière ; trous, ponts, îlots et longueur de coupe par pochoir ; alertes (zones perdues, recouvrements, LED mal placée, îlots sans pont, trous refermés par l'épaisseur, matière trop fine, détails flous) |
 | **Export** | Face posée vers le laser (extérieure, ou intérieure avec dessin retourné), ZIP complet, planches SVG (pièces imbriquées sur la plaque), un SVG par pièce, PNG à 10 px/mm, image de la simulation (PNG), patron carton à imprimer, notice de montage. Taille de la plaque, écart entre pièces, plaques nécessaires |
 
 **Repère de la boîte :**
-- origine au centre du fond ;
+- origine au centre du fond (applique : face intérieure du fond, contre le mur ; la LED est en Z négatif) ;
 - X vers la droite (pour quelqu'un qui regarde le mur) ;
 - Y vers le haut ;
 - Z vers le mur.
@@ -103,6 +104,7 @@ Molette ou pincement pour zoomer, double-clic pour tout revoir.
 - **Créneaux.** Le long de chaque arête, un nombre impair de segments ; une pièce a les créneaux aux deux bouts, l'autre les encoches. Quand l'angle entre deux panneaux n'est pas droit (pyramide), les créneaux sont allongés pour que les panneaux se touchent sur toute l'épaisseur : ils dépassent un peu à l'extérieur, on les ponce à ras. Au-delà de 55–125°, préférer les biseaux.
 - **Biseaux.** Chaque bord est coupé en biais (laser incliné, ou ponçage) : l'angle de coupe est gravé dans la notice pour chaque arête. Les pièces se touchent sur leur face extérieure.
 - **Fond.** Le support de LED place la puce exactement à la hauteur réglée dans LED : croix de deux plaques emboîtées (tenons dans le fond) ou pile de cales si la LED est basse. Le passage de câble est sous la LED, l'interrupteur à la première place libre du bord.
+- **Applique.** Le fond est collé aux 4 côtés (créneaux) et reste plein : il est exporté à ses cotes exactes pour coller ou graver l'image (la notice donne sa taille intérieure). Il porte le trou de la tige (tube rigide, les fils passent dedans) et deux trous de suspension en trou de serrure pour deux vis à tête. L'interrupteur se met sur le câble. Le bord libre des côtés n'a pas de créneau : il suit le profil découpé.
 - **Notice.** Bouton dans Montage ou Export (et dans le ZIP) : matériaux, vue éclatée, tableau des pièces, tableau des arêtes (angle, joint, coupe), étapes. À imprimer ou à garder sur le téléphone.
 
 ## Organisation du code
@@ -157,3 +159,4 @@ Android/              coquille Android (WebView) qui ouvre la version en ligne, 
 3. ✅ Ponts automatiques et à la main, épaisseur (élargir, biais), contrôles de netteté et de matière minimale, mode acrylique gravé
 4. ✅ Assemblage (créneaux, biseaux, kerf, fond équipé, couvercle ou trappe), numéros et lettres gravés, notice avec vue éclatée, imbrication sur plaque
 5. ✅ Vue 3D, simulation fidèle avec pénombre et couleur de la LED, comparaison avant / après, image de la simulation, tests Playwright (PC et téléphone), APK
+6. ✅ Applique (cadre au mur) : nouveau type de lampe, bord libre des côtés découpé en profil, fond plein (image, tige, suspension), vues et 3D du cadre au mur, notice

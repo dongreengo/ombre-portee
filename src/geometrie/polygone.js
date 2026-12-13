@@ -124,3 +124,40 @@ export function retrecirConvexe(pts, marge) {
   }
   return out;
 }
+
+/* Rétrécit un polygone convexe d'une marge différente pour chaque côté (marges[i] : côté i → i+1 ;
+   0 garde le côté, une valeur négative l'élargit). Renvoie null si le polygone disparaît. */
+export function retrecirCotes(pts, marges) {
+  const sens = aire(pts) >= 0 ? 1 : -1, n = pts.length;
+  // On part d'un grand polygone (le contour élargi) et on coupe par chaque demi-plan décalé.
+  const b = boite(pts), m = Math.max(b.l, b.h) + Math.max(0, ...marges.map((x) => -x)) * 4 + 10;
+  let r = [[b.x0 - m, b.y0 - m], [b.x1 + m, b.y0 - m], [b.x1 + m, b.y1 + m], [b.x0 - m, b.y1 + m]];
+  if (sens < 0) r.reverse();
+  for (let i = 0; i < n && r.length >= 3; i++) {
+    const A = pts[i], B = pts[(i + 1) % n], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    if (L < 1e-9) continue;
+    const nx = -(B[1] - A[1]) / L * sens, ny = (B[0] - A[0]) / L * sens; // normale vers l'intérieur
+    r = couperDemiPlan(r, nx, ny, -(nx * A[0] + ny * A[1]) - (marges[i] || 0));
+  }
+  if (r.length < 3 || Math.abs(aire(r)) < 1e-6) return null;
+  return r;
+}
+
+/* Remplace le côté droit d'un contour (de a à b, sur la ligne a → b) par une ligne brisée « profil »
+   allant de a à b : contour d'une pièce dont le bord libre a été découpé. Les points du contour qui
+   sont sur cette ligne sont cherchés (le contour peut avoir des créneaux ailleurs). */
+export function insererProfil(contour, a, b, profil) {
+  if (!profil || profil.length < 2) return contour;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, d = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+  const surLigne = (q) => Math.abs((q[0] - a[0]) * d[1] - (q[1] - a[1]) * d[0]) < 1e-5;
+  const t = (q) => (q[0] - a[0]) * d[0] + (q[1] - a[1]) * d[1];
+  const n = contour.length;
+  for (let k = 0; k < n; k++) {
+    const p = contour[k], q = contour[(k + 1) % n];
+    if (!surLigne(p) || !surLigne(q) || t(q) <= t(p)) continue;
+    const t0 = t(p), t1 = t(q);
+    const milieu = profil.filter((x) => t(x) > t0 + 1e-6 && t(x) < t1 - 1e-6);
+    return [...contour.slice(0, k + 1), ...milieu, ...contour.slice(k + 1)];
+  }
+  return contour;
+}
