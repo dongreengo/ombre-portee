@@ -22,13 +22,14 @@
 .mode-mobile .etat-sauvegarde .libelle, .mode-mobile .marque span { display: none; }
 
 /* ---------- Plan : colonnes et centre ---------- */
-.plan { flex: 1; min-height: 0; display: flex; }
+.plan { flex: 1; min-height: 0; display: flex; position: relative; }
 .centre { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 0; }
 .mode-mobile .colonne { display: none; }
 
 .colonne { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 10px; background: var(--bg); overflow: hidden; }
-.colonne[data-zone="gauche"] { width: 310px; }
-.colonne[data-zone="droite"] { width: 330px; }
+.colonne[data-zone="gauche"] { width: var(--larg-gauche, 310px); }
+.colonne[data-zone="droite"] { width: var(--larg-droite, 330px); }
+.colonne.vide { display: none; }
 
 /* ---------- Panneau ---------- */
 .panneau { background: var(--surface); border: 1px solid var(--line); border-radius: var(--rayon); display: flex; flex-direction: column; min-height: 0; }
@@ -80,3 +81,43 @@
 ::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--fg) 30%, transparent); border-radius: 10px; border: 2px solid transparent; background-clip: padding-box; }
 ::-webkit-scrollbar-track { background: transparent; }
 .panneau-corps > * { min-width: 0; }
+
+/* ---------- Étape 8 : panneaux détachables, colonnes élargissables, rendu sur un 2ᵉ écran ---------- */
+.mode-mobile .poignee { display: none; }
+.poignee { flex: none; width: 6px; cursor: col-resize; position: relative; touch-action: none; margin: 10px -3px; z-index: 3; }
+.poignee::after { content: ""; position: absolute; inset: 0 2px; border-radius: 2px; background: transparent; transition: background .15s; }
+.poignee:hover::after, .poignee:focus-visible::after { background: var(--accent); }
+.panneau-tete :is(.bt-flotter, .bt-fenetre, .bt-cote) { opacity: .3; transition: opacity .15s; }
+.panneau-tete:hover :is(.bt-flotter, .bt-fenetre, .bt-cote), .panneau-tete:focus-within :is(.bt-flotter, .bt-fenetre, .bt-cote) { opacity: 1; }
+.feuille .panneau-tete :is(.bt-flotter, .bt-fenetre, .bt-cote) { display: none; }
+.calque-flottant { position: absolute; inset: 0; pointer-events: none; z-index: 20; }
+.mode-mobile .calque-flottant { display: none; }
+.panneau.flottant { position: absolute; pointer-events: auto; resize: both; overflow: hidden; min-width: 260px; min-height: 160px; box-shadow: var(--ombre); }
+.panneau.flottant .panneau-tete { cursor: move; touch-action: none; user-select: none; }
+.panneau.flottant .panneau-corps { flex: 1; overflow: auto; min-height: 0; }
+.panneau.flottant :is(.bt-replier, .bt-cote) { display: none; }
+.panneau.flottant .bt-flotter { color: var(--accent); opacity: 1; }
+/* Panneau dans sa propre fenêtre */
+.fenetre-panneau { margin: 0; height: 100vh; display: flex; background: var(--bg); color: var(--fg); font-family: var(--body); }
+.fenetre-panneau .panneau { flex: 1; border: 0; border-radius: 0; min-height: 0; }
+.fenetre-panneau .panneau-corps { flex: 1; overflow: auto; }
+.fenetre-panneau :is(.bt-replier, .bt-cote, .bt-flotter) { display: none !important; }
+.fenetre-panneau .bt-fenetre { color: var(--accent); opacity: 1; }
+/* Rendu parti dans l'autre fenêtre : les panneaux prennent la place */
+.rendu-ailleurs { flex: 1; display: grid; place-content: center; justify-items: center; gap: 8px; text-align: center; padding: 24px; color: var(--muted); }
+.rendu-ailleurs b { color: var(--fg); font-family: var(--display); font-size: 1.1rem; }
+.rendu-detache .centre > .vue { display: none !important; }
+.mode-pc.rendu-detache .centre { flex: 0 0 280px; border-inline: 1px dashed var(--line); }
+.mode-pc.rendu-detache .colonne { flex: 1 1 0; width: auto; }
+.mode-pc.rendu-detache .poignee { display: none; }
+.mode-pc.rendu-detache .colonne { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); align-content: start; overflow-y: auto; }
+.mode-pc.rendu-detache .colonne .panneau:not(.replie) { min-height: 0; max-height: none; }
+.mode-pc.rendu-detache .colonne .panneau-corps { overflow: visible; }
+.mode-pc.rendu-detache .colonne.vide { display: none; }
+.mode-mobile.rendu-detache .centre > .vue { display: flex !important; }
+.mode-mobile .rendu-ailleurs { display: none; }
+/* La fenêtre de rendu elle-même */
+.fenetre-rendu .nom-rendu { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.fenetre-rendu .barre { padding-block: 6px; }
+.rendu-attente { padding: 10px 14px; background: var(--accent-soft); color: var(--fg); font-weight: 600; text-align: center; }
+:fullscreen .barre { display: none; }

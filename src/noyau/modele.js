@@ -5,6 +5,7 @@
    Applique : origine au centre de la face intérieure du fond (le fond est plaqué contre le mur), Z vers le
    mur ; les côtés vont de Z = −profondeur (bord libre) à 0, la LED est devant le fond (Z négatif). */
 import { BOITES, LEDS, MATERIAUX, PREREGLAGE_DU_TYPE } from './prereglages.js';
+import { PALETTE_RGB } from './couleur-led.js';
 
 export const VERSION_MODELE = 1;
 
@@ -78,7 +79,14 @@ export function projetParDefaut() {
       plaque: { l: 600, h: 400 },
       espacement: 4,
     },
-    led: { prereglage: 'cms1', x: pyr.led.x, y: pyr.led.y, z: pyr.led.z, taille: LEDS.cms1.taille, couleur: LEDS.cms1.couleur },
+    /* Impression 3D (STL) : pièces à plat sur le plateau, ou boîte d'un seul bloc (joints en onglet). */
+    impression: { mode: 'plat', plateau: { l: 220, h: 220 }, jeu: 0.2 },
+    led: {
+      prereglage: 'cms1', x: pyr.led.x, y: pyr.led.y, z: pyr.led.z, taille: LEDS.cms1.taille, couleur: LEDS.cms1.couleur,
+      mode: 'fixe',          // 'fixe', 'cycle' (LED RGB : suite de couleurs) ou 'arcenciel' (fondu continu)
+      couleurs: [...PALETTE_RGB],
+      vitesse: 6,            // secondes pour un tour complet des couleurs
+    },
     mur: {
       distance: 800,
       lacet: 0,
@@ -88,6 +96,9 @@ export function projetParDefaut() {
       largeur: 4000,
       plafond: false,
       profondeurPlafond: 3000,
+      surface: 'mur',        // 'mur' ou 'sol' (sol ou table : la lampe est au-dessus, suspendue ou posée sur une tour)
+      profondeur: 3000,      // sol : profondeur de la zone (la largeur est mur.largeur)
+      tour: 0,               // sol : largeur du pied ou de la tour sous la lampe (0 = suspendue)
     },
   };
 }
@@ -133,6 +144,13 @@ export function completer(obj) {
   if (!['creneaux', 'biseau', 'droit'].includes(a.joint)) a.joint = def.joint;
   if (!['colle', 'couvercle', 'trappe'].includes(a.acces)) a.acces = def.acces;
   if (!['aucun', 'rond', 'rect'].includes(a.interrupteur)) a.interrupteur = def.interrupteur;
+  if (!['mur', 'sol'].includes(p.mur.surface)) p.mur.surface = 'mur';
+  if (!['plat', 'bloc'].includes(p.impression.mode)) p.impression.mode = 'plat';
+  if (!(p.mur.tour >= 0)) p.mur.tour = 0;
+  if (!['fixe', 'cycle', 'arcenciel'].includes(p.led.mode)) p.led.mode = 'fixe';
+  p.led.couleurs = p.led.couleurs.filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 12);
+  if (!p.led.couleurs.length) p.led.couleurs = [...PALETTE_RGB];
+  if (!(p.led.vitesse > 0)) p.led.vitesse = 6;
   harmoniser(p);
   return p;
 }
@@ -145,6 +163,7 @@ export function distanceApplique(p) {
 }
 export function harmoniser(p) {
   if (!estApplique(p)) return p;
+  p.mur.surface = 'mur'; // l'applique éclaire le mur où elle est fixée
   p.mur.distance = Math.max(1, distanceApplique(p));
   p.mur.lacet = 0; p.mur.tangage = 0;
   return p;

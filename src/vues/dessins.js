@@ -6,6 +6,7 @@ import { fmtNombre } from '../noyau/utils.js';
 import { estOpaque } from '../geometrie/lampe.js';
 import { rasterSimulation } from './rasters.js';
 import { vueEclatee } from '../export/eclate.js';
+import { anime } from '../noyau/couleur-led.js';
 
 const NSE = 'vector-effect="non-scaling-stroke"';
 const pts = (poly, f) => poly.map((p) => { const [x, y] = f(p); return `${r(x)},${r(y)}`; }).join(' ');
@@ -40,7 +41,10 @@ export function dessinerMur(scene, { affichage = 'zones', calcul = null, compare
     }
   }
   const u = Math.max(vue.l, vue.h) / 75;
-  let html = `<defs><pattern id="hachure" width="${r(u * 0.8)}" height="${r(u * 0.8)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${r(u * 0.3)}" height="${r(u * 0.8)}" fill="var(--danger)" opacity=".6"/></pattern></defs>`;
+  // LED RGB : simulation en blanc, teintée en direct par un filtre (centre.js change la couleur à chaque image).
+  const anim = anime(scene.projet.led) && (affichage === 'lumiere' || affichage === 'comparer');
+  const coulSim = anim ? '#ffffff' : scene.led.couleur, filtre = anim ? ' filter="url(#teinte-led)"' : '';
+  let html = `<defs><filter id="teinte-led" color-interpolation-filters="sRGB"><feColorMatrix id="matrice-led" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter><pattern id="hachure" width="${r(u * 0.8)}" height="${r(u * 0.8)}" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="${r(u * 0.3)}" height="${r(u * 0.8)}" fill="var(--danger)" opacity=".6"/></pattern></defs>`;
 
   scene.surfaces.forEach((S, i) => {
     const b = cadres[i];
@@ -57,16 +61,16 @@ export function dessinerMur(scene, { affichage = 'zones', calcul = null, compare
   const image = (ra, attr = '') => (ra ? `<image href="${ra.url}" x="${r(ra.x)}" y="${r(ra.y)}" width="${r(ra.l)}" height="${r(ra.h)}" preserveAspectRatio="none"${attr}/>` : '');
   if (affichage === 'comparer' && sim) {
     // Avant / après : image voulue à gauche du curseur, projection simulée à droite.
-    const rc = rasterSimulation(sim, 'cible', scene.led.couleur), rl = rasterSimulation(sim, 'lumiere', scene.led.couleur);
+    const rc = rasterSimulation(sim, 'cible', coulSim), rl = rasterSimulation(sim, 'lumiere', coulSim);
     const xc = rl.x + rl.l * comparer;
     html += image(rc) + `<clipPath id="clip-comparer"><rect id="rect-comparer" x="${r(xc)}" y="${r(rl.y - 1e5)}" width="${r(2e5)}" height="${r(2e5 + rl.h)}"/></clipPath>`;
-    html += image(rl, ' clip-path="url(#clip-comparer)"');
+    html += image(rl, ' clip-path="url(#clip-comparer)"' + filtre);
     html += `<line id="ligne-comparer" x1="${r(xc)}" x2="${r(xc)}" y1="${r(rl.y)}" y2="${r(rl.y + rl.h)}" stroke="var(--accent)" stroke-width="2.5" ${NSE}/>`;
     html += `<g id="etiq-comparer">${texte(xc, rl.y, 'Image voulue', 12, { ancre: 'end', gras: true, dx: -0.6, dy: 1.2, couleur: 'var(--accent)' })}${texte(xc, rl.y, 'Simulation', 12, { ancre: 'start', gras: true, dx: 0.6, dy: 1.2, couleur: 'var(--accent)' })}</g>`;
   } else if (affichage !== 'zones' && sim) {
-    html += image(rasterSimulation(sim, affichage === 'image' ? 'cible' : 'lumiere', scene.led.couleur));
+    html += image(rasterSimulation(sim, affichage === 'image' ? 'cible' : 'lumiere', coulSim), affichage === 'image' ? '' : filtre);
   }
-  html += texte(murB.x0, -murB.y0, 'Sol', 12, { ancre: 'start', opacite: 0.6, dx: 0.6, dy: -0.9 });
+  if (!scene.sol) html += texte(murB.x0, -murB.y0, 'Sol', 12, { ancre: 'start', opacite: 0.6, dx: 0.6, dy: -0.9 });
   // Applique : le cadre posé sur le mur (le fond et l'épaisseur des côtés) cache le mur derrière lui.
   let cadreApplique = '';
   if (app) {
@@ -105,7 +109,7 @@ export function dessinerMur(scene, { affichage = 'zones', calcul = null, compare
   const im = scene.mesures.imageMur;
   if (im && zones) {
     html += `<rect x="${r(im.x0)}" y="${r(-im.y1)}" width="${r(im.l)}" height="${r(im.h)}" fill="none" stroke="var(--fg)" stroke-dasharray="6 5" stroke-width="1" opacity=".55" ${NSE}/>`;
-    const limite = scene.mesures.imageLimitee ? ' (coupée par la pièce)' : '';
+    const limite = scene.mesures.imageLimitee ? (scene.sol ? ' (coupée par le bord de la zone)' : ' (coupée par la pièce)') : '';
     etiquettes += texte(im.x0 + im.l / 2, -im.y0, `Image : ${mm(im.l)} × ${mm(im.h)} mm${limite}`, 12, { gras: true, dy: 1.4 });
   }
   const c = scene.mesures.centrale;
@@ -212,6 +216,7 @@ function enveloppe(points) {
 }
 
 export function dessinerEnsemble(scene, portrait) {
+  if (scene.sol) return dessinerEnsembleSol(scene, portrait);
   const m = scene.projet.mur, D = m.distance;
   // Applique : la lampe est collée au mur, on cadre sur l'image qui l'entoure (et pas sur toute la pièce).
   const app = scene.projet.boite.type === 'applique';
@@ -257,6 +262,50 @@ export function dessinerEnsemble(scene, portrait) {
     boites.push({ x0, y0: y0 - u * 2.2, x1: x0 + bc.l, y1: y0 + bc.h });
     if (portrait) y0 += bc.h + u * 4; else x0 += bc.l + u * (app ? 14 : 3); // applique : vues étroites, titres plus larges
   });
+  const tb = unionBoites(boites);
+  return { html, boite: { x: tb.x0, y: tb.y0, l: tb.l, h: tb.h } };
+}
+
+/* Sol : la lampe au-dessus du sol, vue de face et de côté (le sol en bas), et la tour s'il y en a une. */
+function dessinerEnsembleSol(scene, portrait) {
+  const m = scene.projet.mur, D = m.distance;
+  let E = 0;
+  for (const P of scene.panneaux) for (const z of P.zones) for (const q of z.poly) E = Math.max(E, Math.abs(q[0]), Math.abs(q[1]));
+  E = Math.min(Math.max(E * 1.1, D * 0.6, 200), Math.max(m.largeur, m.profondeur || 0) / 2);
+  let haut = 0;
+  for (const P of scene.panneaux) for (const X of P.coins) haut = Math.min(haut, X[2]);
+  const recul = Math.max(-haut * 1.3, D * 0.2);
+  const vues = [
+    { titre: 'Vue de face (le sol est en bas)', f: (p) => [p[0], p[2]], k: 0 },
+    { titre: 'Vue de côté (le sol est en bas)', f: (p) => [p[1], p[2]], k: 1 },
+  ];
+  const u = Math.max(E, D) / 40;
+  let html = '', x0 = 0, y0 = 0;
+  const boites = [];
+  const ep = Math.max(0, +scene.projet.boite.epaisseur || 0);
+  let bas0 = -Infinity;
+  for (const P of scene.panneaux) for (const X of P.coins) bas0 = Math.max(bas0, X[2]);
+  for (const V of vues) {
+    const bc = { x0: -E, y0: -recul, x1: E, y1: D * 1.04 }; bc.l = bc.x1 - bc.x0; bc.h = bc.y1 - bc.y0;
+    let s = `<line x1="${r(-E)}" y1="${r(D)}" x2="${r(E)}" y2="${r(D)}" stroke="var(--fg)" stroke-width="3" ${NSE}/>` + texte(E, D, 'Sol', 13, { ancre: 'end', gras: true, dy: 1.1 });
+    for (const P of scene.panneaux) for (const z of P.zones) {
+      const S = scene.surfaces.find((x) => x.id === z.surface);
+      const env = enveloppe([[0, 0], ...z.poly.map((q) => V.f(pointSurface(S, q)))]);
+      s += `<polygon points="${pts(env, (p) => p)}" fill="${P.couleur}" fill-opacity=".14" stroke="${P.couleur}" stroke-opacity=".5" stroke-width="1" ${NSE}/>`;
+    }
+    for (const P of scene.panneaux) s += `<polygon points="${pts(P.coins, V.f)}" fill="none" stroke="${estOpaque(P) ? 'var(--muted)' : P.couleur}" stroke-width="2" ${NSE}/>`;
+    if (m.tour > 0 && bas0 + ep < D) {
+      const fd = scene.panneaux.find((P) => P.role === 'fond'), cx = fd ? V.f(fd.repere.O)[0] : 0, w = m.tour / 2;
+      s += `<rect x="${r(cx - w)}" y="${r(bas0 + ep)}" width="${r(m.tour)}" height="${r(D - bas0 - ep)}" fill="var(--muted)" fill-opacity=".35" stroke="var(--muted)" stroke-width="1.5" ${NSE}/>`;
+      s += texte(cx + w, (bas0 + D) / 2, 'Tour', 11, { ancre: 'start', dx: 0.5, opacite: 0.8 });
+    } else if (!(m.tour > 0)) s += `<line x1="0" y1="${r(-recul)}" x2="0" y2="${r(Math.min(0, haut))}" stroke="var(--muted)" stroke-width="1.5" stroke-dasharray="4 3" ${NSE}/>`;
+    s += `<circle cx="0" cy="0" r="${r(u * 0.3)}" fill="${scene.led.couleur}" stroke="var(--accent)" stroke-width="1.5" ${NSE}/>` + texte(0, 0, 'LED', 11, { ancre: 'start', dx: 0.8, dy: -0.9 });
+    s += texte(-E, D / 2, `${mm(D)} mm`, 11, { ancre: 'start', dx: 0.4, opacite: 0.7 });
+    html += `<g transform="translate(${r(x0 - bc.x0)} ${r(y0 - bc.y0)})">${s}</g>`;
+    html += texte(x0 + bc.l / 2, y0, V.titre, 12, { opacite: 0.75, gras: true, dy: -1.3 });
+    boites.push({ x0, y0: y0 - u * 2.2, x1: x0 + bc.l, y1: y0 + bc.h });
+    if (portrait) y0 += bc.h + u * 4; else x0 += bc.l + u * 3;
+  }
   const tb = unionBoites(boites);
   return { html, boite: { x: tb.x0, y: tb.y0, l: tb.l, h: tb.h } };
 }

@@ -19,7 +19,7 @@ export function panneauMesures() {
     const m = s.mesures, c = m.centrale;
     const blocs = [];
     const ch = [];
-    if (m.imageMur) ch.push(chiffre(`${mm(m.imageMur.l)} × ${mm(m.imageMur.h)}`, m.imageLimitee ? 'image sur le mur (mm), coupée par le sol, le plafond ou les bords du mur' : 'image sur le mur (mm)', true));
+    if (m.imageMur) ch.push(chiffre(`${mm(m.imageMur.l)} × ${mm(m.imageMur.h)}`, (s.sol ? (m.imageLimitee ? 'image au sol (mm), coupée par le bord de la zone' : 'image au sol (mm)') : m.imageLimitee ? 'image sur le mur (mm), coupée par le sol, le plafond ou les bords du mur' : 'image sur le mur (mm)'), true));
     if (m.imagePlafond) ch.push(chiffre(`${mm(m.imagePlafond.l)} × ${mm(m.imagePlafond.h)}`, 'image au plafond (mm)', true));
     if (c) {
       ch.push(chiffre(`${mm(c.boite.l)} × ${mm(c.boite.h)}`, s.projet.boite.type === 'pyramide' ? 'carré central (mm)' : 'face avant (mm)'));

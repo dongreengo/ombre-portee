@@ -3,7 +3,10 @@ import { h } from '../noyau/utils.js';
 import { ecouter } from '../noyau/bus.js';
 import { LEDS } from '../noyau/prereglages.js';
 import { appliquerPrereglageLed } from '../noyau/modele.js';
-import { creerLiaisons, champ, calcule, choix, couleur, groupe } from '../ui/champs.js';
+import { creerLiaisons, champ, calcule, choix, couleur, segmente, groupe, boutonAide } from '../ui/champs.js';
+import * as projet from '../noyau/projet.js';
+import { TEINTES, PALETTE_RGB } from '../noyau/couleur-led.js';
+import { icone } from '../ui/icones.js';
 
 export function panneauLed() {
   const corps = h('div', { style: 'display:grid;gap:12px' });
@@ -28,9 +31,40 @@ export function panneauLed() {
       champ(L, { libelle: 'Taille de la zone qui éclaire', chemin: 'led.taille', min: 0, max: 50, pas: 0.1, dec: 2, apres: (q) => { if (LEDS[q.led.prereglage]?.taille !== q.led.taille) q.led.prereglage = ''; } }),
       h('p', { class: 'aide' }, 'Plus la LED est petite, plus l\'ombre est nette. Pas de diffuseur ni de lentille.')),
     position,
-    groupe('Couleur', couleur(L, { libelle: 'Couleur de la lumière', chemin: 'led.couleur' })));
+    groupeCouleur(L, p));
     L.rafraichir(p);
   }
-  ecouter('projet:change', (p) => { const k = p.boite.type === 'applique'; if (k !== cle) { cle = k; construire(p); } else L.rafraichir(p); });
+  ecouter('projet:change', (p) => { const k = [p.boite.type === 'applique', p.led.mode, p.led.couleurs.join()].join('|'); if (k !== cle) { cle = k; construire(p); } else L.rafraichir(p); });
   return { id: 'led', titre: 'LED', icone: 'led', zone: 'gauche', corps };
+}
+
+/* Couleur : fixe (pastilles + nuancier), cycle de couleurs (LED RGB) ou arc-en-ciel. Pour voir le rendu :
+   les pochoirs ne changent pas. */
+function groupeCouleur(L, p) {
+  const led = p.led;
+  const pastilles = h('div', { class: 'pastilles', role: 'group', 'aria-label': 'Couleurs prêtes' }, TEINTES.map(([c, nom]) => h('button', {
+    type: 'button', class: 'pastille-choix petite', title: nom, 'aria-label': nom, 'aria-pressed': String(led.mode === 'fixe' && led.couleur.toLowerCase() === c), style: `background:${c}`,
+    onclick: () => projet.modifier('Couleur de la LED', (q) => { q.led.couleur = c; q.led.mode = 'fixe'; }),
+  })));
+  L.maj.push((q) => [...pastilles.children].forEach((b, i) => b.setAttribute('aria-pressed', String(q.led.mode === 'fixe' && String(q.led.couleur).toLowerCase() === TEINTES[i][0]))));
+  const blocs = [
+    segmente(L, { libelle: 'Mode de couleur', titre: 'Mode', chemin: 'led.mode', options: [['fixe', 'Fixe'], ['cycle', 'LED RGB'], ['arcenciel', 'Arc-en-ciel']] }),
+  ];
+  if (led.mode === 'fixe') blocs.push(pastilles, couleur(L, { libelle: 'Couleur de la lumière', chemin: 'led.couleur' }));
+  if (led.mode === 'cycle') {
+    const fixer = (fn, lib) => projet.modifier(lib, (q) => { fn(q.led.couleurs); if (!q.led.couleurs.length) q.led.couleurs.push(...PALETTE_RGB); });
+    const ajout = h('input', { type: 'color', value: '#ffffff', 'aria-label': 'Ajouter une couleur', title: 'Ajouter une couleur', class: 'ajout-couleur' });
+    ajout.addEventListener('change', () => fixer((l) => l.push(ajout.value), 'Ajouter une couleur'));
+    blocs.push(h('div', { class: 'ligne-choix' }, h('span', { class: 'avec-aide' }, h('span', { class: 'etiquette' }, 'Couleurs enchaînées'), boutonAide('Couleurs que la LED RGB enchaîne, dans l\'ordre. Clique une couleur pour la retirer, + pour en ajouter.', 'Couleurs enchaînées')),
+      h('div', { class: 'pastilles' },
+        ...led.couleurs.map((c, i) => h('button', { type: 'button', class: 'pastille-choix petite', title: 'Retirer cette couleur', 'aria-label': `Retirer la couleur ${i + 1}`, style: `background:${c}`, onclick: () => fixer((l) => l.splice(i, 1), 'Retirer une couleur') })),
+        h('label', { class: 'pastille-choix petite pastille-plus', title: 'Ajouter une couleur', html: icone('plus', 16) }, ajout))),
+      h('div', { class: 'actions' },
+        h('button', { class: 'btn petit', type: 'button', onclick: () => fixer((l) => l.splice(0, l.length, ...PALETTE_RGB), 'Couleurs RGB') }, 'Arc-en-ciel en 6 couleurs'),
+        h('button', { class: 'btn petit', type: 'button', onclick: () => fixer((l) => l.splice(0, l.length, '#ff3b30', '#34c759', '#0a84ff'), 'Couleurs RGB') }, 'Rouge, vert, bleu'),
+        h('button', { class: 'btn petit', type: 'button', onclick: () => fixer((l) => l.splice(0, l.length, '#ff9500', '#ff2d92', '#bf5af2'), 'Couleurs RGB') }, 'Coucher de soleil')));
+  }
+  if (led.mode !== 'fixe') blocs.push(champ(L, { libelle: 'Durée d\'un tour', chemin: 'led.vitesse', unite: 's', min: 0.5, max: 120, pas: 0.5, curseur: [1, 30] }),
+    h('p', { class: 'aide' }, 'Seulement pour voir le rendu (mur et 3D) : les pochoirs sont les mêmes quelle que soit la couleur. Si les animations sont coupées (Paramètres), la couleur reste figée.'));
+  return groupe('Couleur', ...blocs);
 }

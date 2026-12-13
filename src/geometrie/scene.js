@@ -13,12 +13,16 @@ import { panneauxBoite, repereLocal } from './lampe.js';
 export function surfaces(mur) {
   const D = mur.distance, Hc = mur.distancePlafond, W2 = mur.largeur / 2;
   const liste = [];
-  const murS = {
+  if (mur.surface === 'sol') {
+    const P2 = (mur.profondeur || 3000) / 2;
+    liste.push({ id: 'mur', nom: 'Sol', sol: true, n: [0, 0, 1], d: D, O: [0, 0, D], es: [1, 0, 0], et: [0, 1, 0], cadre: [[-W2, -P2], [W2, -P2], [W2, P2], [-W2, P2]] });
+  }
+  const murS = mur.surface === 'sol' ? null : {
     id: 'mur', nom: 'Mur', n: [0, 0, 1], d: D, O: [0, 0, D], es: [1, 0, 0], et: [0, 1, 0],
     cadre: [[-W2, -mur.hauteurLed], [W2, -mur.hauteurLed], [W2, Hc], [-W2, Hc]],
   };
-  liste.push(murS);
-  if (mur.plafond) {
+  if (murS) liste.push(murS);
+  if (murS && mur.plafond) {
     liste.push({
       id: 'plafond', nom: 'Plafond', n: [0, 1, 0], d: Hc, O: [0, Hc, D + Hc], es: [1, 0, 0], et: [0, 0, -1],
       cadre: [[-W2, Hc], [W2, Hc], [W2, Hc + mur.profondeurPlafond], [-W2, Hc + mur.profondeurPlafond]],
@@ -107,10 +111,10 @@ export function calculerScene(p) {
     P.fraction = P.zones.reduce((a, z) => a + z.fraction, 0);
     const perte = 1 - P.fraction;
     if (perte > PERTE_SIGNALEE) {
-      const ou = surf.length > 1 ? 'ni le mur ni le plafond' : 'le mur';
+      const ou = surf[0].sol ? 'le sol' : surf.length > 1 ? 'ni le mur ni le plafond' : 'le mur';
       alertes.push({
         niveau: perte > 0.5 ? 'attention' : 'info',
-        texte: `${pb.nom} : ${pct(perte)} de la partie découpable n'atteint pas ${ou} (rayons rasants, vers l'arrière, le sol ou hors du cadre du mur).`,
+        texte: `${pb.nom} : ${pct(perte)} de la partie découpable n'atteint pas ${ou} (rayons rasants, vers l'arrière, ${surf[0].sol ? 'vers le haut ou hors de la zone du sol' : 'le sol ou hors du cadre du mur'}).`,
       });
     }
     return P;
@@ -146,9 +150,9 @@ export function calculerScene(p) {
   // L'image touche-t-elle le bord du mur (sol, plafond, côtés) ? Elle est alors coupée par la pièce.
   const cm = boite(surf[0].cadre), tol = 1e-6 * Math.max(cm.l, cm.h);
   mesures.imageLimitee = zonesMur.some((z) => z.poly.some((q) => q[0] <= cm.x0 + tol || q[0] >= cm.x1 - tol || q[1] <= cm.y0 + tol || q[1] >= cm.y1 - tol));
-  if (!zones.length) alertes.unshift({ niveau: 'erreur', texte: 'Aucun panneau n\'éclaire le mur : vérifie la position de la LED et l\'angle de la lampe.' });
+  if (!zones.length) alertes.unshift({ niveau: 'erreur', texte: surf[0].sol ? 'Aucun panneau n\'éclaire le sol : vérifie l\'angle de la lampe (0° = suspendue, face vers le bas ; 180° = posée, fond en bas).' : 'Aucun panneau n\'éclaire le mur : vérifie la position de la LED et l\'angle de la lampe.' });
 
-  return { projet: p, R, led: { boite: L, taille, couleur: p.led.couleur }, axe, surfaces: surf, panneaux, recouvrements, mesures, alertes, versMonde, versBoite };
+  return { projet: p, R, sol: !!surf[0].sol, led: { boite: L, taille, couleur: p.led.couleur }, axe, surfaces: surf, panneaux, recouvrements, mesures, alertes, versMonde, versBoite };
 }
 
 /* Grossissement, étirement, pénombre et plus petit détail net pour une zone. */

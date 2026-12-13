@@ -30,7 +30,9 @@ export function demarrer() {
   matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => actuel === 'auto' && appliquer('auto'));
 }
 
-export function suivant() {
-  appliquer(THEMES[(THEMES.indexOf(actuel) + 1) % THEMES.length]);
+export function suivant() { choisir(THEMES[(THEMES.indexOf(actuel) + 1) % THEMES.length]); }
+
+export function choisir(t) {
+  appliquer(t);
   try { localStorage.setItem(CLE, actuel); } catch { /* stockage indisponible */ }
 }

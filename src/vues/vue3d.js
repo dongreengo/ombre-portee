@@ -11,6 +11,14 @@ import { pointsLed } from '../geometrie/pochoir.js';
 import { boite as boiteDe } from '../geometrie/polygone.js';
 import { reglagesAssemblage } from '../geometrie/assemblage.js';
 import { h } from '../noyau/utils.js';
+import { couleurA, anime } from '../noyau/couleur-led.js';
+
+/* Sol : la caméra travaille dans un repère « d'affichage » où le sol est en bas.
+   monde (x, y, z) → affichage (x, -z, y) ; et retour : affichage (a, b, c) → monde (a, c, -b). */
+const M_SOL = [1, 0, 0, 0, 0, 0, 1, 0, 0, -1, 0, 0, 0, 0, 0, 1];
+const versMondeAff = (q) => [q[0], q[2], -q[1]];
+const versAff = (X) => [X[0], -X[2], X[1]];
+const animationsCoupees = () => document.documentElement.classList.contains('sans-animations');
 
 const MAX_PANNEAUX = 8, MAX_LED = 16;
 const ALBEDO = { tige: [0.55, 0.55, 0.58], image: [0.86, 0.83, 0.76], mur: [0.86, 0.84, 0.8], sol: [0.45, 0.42, 0.4], plafond: [0.8, 0.8, 0.8], mdf: [0.62, 0.47, 0.33], interieur: [0.12, 0.12, 0.12], acrylique: [0.08, 0.08, 0.09] };
@@ -213,7 +221,7 @@ export function creerVue3D() {
   /* Géométrie : refaite quand la scène ou les pochoirs changent. */
   function construire() {
     if (!gl || !scene) return;
-    const p = scene.projet, m = p.mur, D = m.distance, W2 = m.largeur / 2, bas = -m.hauteurLed, haut = m.distancePlafond, z0 = -Math.max(600, 1.7 * D);
+    const p = scene.projet, m = p.mur, D = m.distance, W2 = m.largeur / 2, bas = -m.hauteurLed, haut = m.distancePlafond, z0 = -Math.max(600, 1.7 * D), sol = !!scene.sol;
     panneaux = scene.panneaux.filter((P) => P.role !== 'ouverture').slice(0, MAX_PANNEAUX);
     if (donneesPochoirs !== calcul?.pochoirs || !cases.length || cases.length !== panneaux.length) {
       const t = Math.min(2048, gl.getParameter(gl.MAX_TEXTURE_SIZE));
@@ -230,10 +238,16 @@ export function creerVue3D() {
     }
     const quads = [];
     const quad = (a, b, c, d, info) => quads.push({ pts: [a, b, c, a, c, d], ...info });
-    // Pièce : mur, sol, plafond (normales vers la LED).
-    quad([-W2, bas, D], [W2, bas, D], [W2, haut, D], [-W2, haut, D], { n: [0, 0, -1], couleur: ALBEDO.mur, mode: 0 });
-    quad([-W2, bas, z0], [W2, bas, z0], [W2, bas, D], [-W2, bas, D], { n: [0, 1, 0], couleur: ALBEDO.sol, mode: 0 });
-    quad([-W2, haut, z0], [W2, haut, z0], [W2, haut, D], [-W2, haut, D], { n: [0, -1, 0], couleur: ALBEDO.plafond, mode: 0 });
+    if (sol) {
+      // Sol (ou table) sous la lampe : un seul plan, z = D (normale vers la LED).
+      const P2 = (m.profondeur || 3000) / 2;
+      quad([-W2, -P2, D], [W2, -P2, D], [W2, P2, D], [-W2, P2, D], { n: [0, 0, -1], couleur: ALBEDO.mur, mode: 0 });
+    } else {
+      // Pièce : mur, sol, plafond (normales vers la LED).
+      quad([-W2, bas, D], [W2, bas, D], [W2, haut, D], [-W2, haut, D], { n: [0, 0, -1], couleur: ALBEDO.mur, mode: 0 });
+      quad([-W2, bas, z0], [W2, bas, z0], [W2, bas, D], [-W2, bas, D], { n: [0, 1, 0], couleur: ALBEDO.sol, mode: 0 });
+      quad([-W2, haut, z0], [W2, haut, z0], [W2, haut, D], [-W2, haut, D], { n: [0, -1, 0], couleur: ALBEDO.plafond, mode: 0 });
+    }
     // Panneaux : face intérieure (éclairée par la LED, peinte en noir) et face extérieure.
     const ep = Math.max(0, +p.boite.epaisseur || 0), acry = p.fabrication.mode === 'gravure', app = p.boite.type === 'applique';
     panneaux.forEach((P, i) => {
@@ -257,6 +271,23 @@ export function creerVue3D() {
         quad([-r, -r, 0], [-r, r, 0], [r, r, 0], [r, -r, 0], { n: [0, 0, -1], couleur: T, mode: 3 });
       }
     }
+    // Sol : la tour (ou le pied) sous la lampe, du dessous de la boîte jusqu'au sol (sans ombre calculée).
+    if (sol && m.tour > 0) {
+      // Le haut de la tour touche le point le plus bas de la boîte (côté sol), sous le fond s'il existe.
+      const fond = panneaux.find((P) => P.role === 'fond');
+      let bas0 = -Infinity;
+      for (const P of panneaux) for (const X of P.coins) bas0 = Math.max(bas0, X[2]);
+      const c = fond ? fond.repere.O : [0, 0, bas0];
+      const zt = bas0 + ep, r = m.tour / 2, T = ALBEDO.tige;
+      if (zt < D) {
+        const [cx, cy] = c;
+        quad([cx - r, cy - r, zt], [cx + r, cy - r, zt], [cx + r, cy - r, D], [cx - r, cy - r, D], { n: [0, -1, 0], couleur: T, mode: 3 });
+        quad([cx - r, cy + r, zt], [cx - r, cy + r, D], [cx + r, cy + r, D], [cx + r, cy + r, zt], { n: [0, 1, 0], couleur: T, mode: 3 });
+        quad([cx - r, cy - r, zt], [cx - r, cy - r, D], [cx - r, cy + r, D], [cx - r, cy + r, zt], { n: [-1, 0, 0], couleur: T, mode: 3 });
+        quad([cx + r, cy - r, zt], [cx + r, cy + r, zt], [cx + r, cy + r, D], [cx + r, cy - r, D], { n: [1, 0, 0], couleur: T, mode: 3 });
+        quad([cx - r, cy - r, zt], [cx - r, cy + r, zt], [cx + r, cy + r, zt], [cx + r, cy - r, zt], { n: [0, 0, -1], couleur: T, mode: 3 });
+      }
+    }
     // Rayons : de la LED aux coins des zones éclairées, et contour des zones sur les surfaces.
     const lignes = [];
     for (const P of scene.panneaux) for (const z of P.zones) {
@@ -276,7 +307,8 @@ export function creerVue3D() {
   function ajusterCamera() {
     if (!scene) return;
     const D = scene.projet.mur.distance;
-    if (scene.projet.boite.type === 'applique') {
+    if (scene.sol) { cam.cible = [0, -D * 0.55, 0]; cam.distance = D * 2.6; cam.lacet = -0.55; cam.tangage = 0.42; cam.fov = 1.05; }
+    else if (scene.projet.boite.type === 'applique') {
       // Applique : le cadre est contre le mur, l'image l'entoure. On regarde le mur de trois quarts.
       const e = etendueImage();
       cam.cible = [0, 0, D * 0.8]; cam.distance = Math.max(300, e * 2.6); cam.lacet = -0.42; cam.tangage = 0.22; cam.fov = 1.05;
@@ -293,6 +325,8 @@ export function creerVue3D() {
     if (!scene) return;
     const D = scene.projet.mur.distance, t = Math.max(...panneaux.map((P) => Math.max(P.taille.l, P.taille.h)), 100);
     if (id === 'piece') ajusterCamera();
+    else if (id === 'lampe' && scene.sol) { cam.cible = versAff(scene.axe.map((x) => x * t * 0.3)); cam.distance = t * 4.2; cam.lacet = -0.7; cam.tangage = 0.45; cam.fov = 0.8; }
+    else if (id === 'mur' && scene.sol) { cam.cible = [0, -D, 0]; cam.distance = Math.max(D * 1.6, etendueImage() * 2.2); cam.lacet = 0; cam.tangage = 1.42; cam.fov = 1.1; }
     else if (id === 'lampe' && scene.projet.boite.type === 'applique') { cam.cible = [0, 0, D * 0.75]; cam.distance = Math.max(D * 3, t * 3.4); cam.lacet = -0.5; cam.tangage = 0.3; cam.fov = 0.8; }
     else if (id === 'lampe') { cam.cible = [0, 0, t * 0.3]; cam.distance = t * 4.2; cam.lacet = -0.7; cam.tangage = 0.45; cam.fov = 0.8; }
     // Le mur vu de derrière la lampe, en grand angle (l'image est bien plus large que la distance au mur).
@@ -307,7 +341,8 @@ export function creerVue3D() {
   function dessinerMaintenant() {
     demande = 0;
     if (!gl || !scene || !tampons) return;
-    const dpr = Math.min(window.devicePixelRatio || 1, qualite === 'rapide' ? 1 : 1.75);
+    const p0 = scene.projet, enAnim = anime(p0.led) && !animationsCoupees();
+    const dpr = Math.min(window.devicePixelRatio || 1, qualite === 'rapide' || enAnim ? 1 : 1.75);
     const L = Math.max(1, Math.round(canvas.clientWidth * dpr)), H = Math.max(1, Math.round(canvas.clientHeight * dpr));
     if (canvas.width !== L || canvas.height !== H) { canvas.width = L; canvas.height = H; }
     gl.viewport(0, 0, L, H);
@@ -315,11 +350,14 @@ export function creerVue3D() {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     const ct = Math.cos(cam.tangage), oeil = [cam.cible[0] + cam.distance * ct * Math.sin(cam.lacet), cam.cible[1] + cam.distance * Math.sin(cam.tangage), cam.cible[2] - cam.distance * ct * Math.cos(cam.lacet)];
-    const v = matriceVue(oeil, cam.cible);
+    const v0 = matriceVue(oeil, cam.cible);
     const near = Math.max(1, cam.distance * 0.004), far = cam.distance * 4 + scene.projet.mur.distance * 3;
+    // Sol : la caméra est dans le repère d'affichage ; les calculs d'éclairage restent dans celui de la scène.
+    const v = scene.sol ? { m: multiplier(v0.m, M_SOL), d: versMondeAff(v0.d), h: versMondeAff(v0.h) } : v0;
+    const oeilMonde = scene.sol ? versMondeAff(oeil) : oeil;
     const VP = multiplier(perspective(cam.fov, L / H, near, far), v.m);
-    const p = scene.projet, led = rgb(p.led.couleur);
-    const nl = qualite === 'rapide' ? 4 : (matchMedia('(pointer: coarse)').matches ? 8 : MAX_LED);
+    const p = p0, led = enAnim ? couleurA(p.led, performance.now() / 1000) : rgb(p.led.couleur);
+    const nl = qualite === 'rapide' ? 4 : enAnim ? 8 : (matchMedia('(pointer: coarse)').matches ? 8 : MAX_LED);
     const pts = pointsLed(scene.axe, Math.max(0, +p.led.taille || 0), nl);
     const ref = calcul?.simulation?.reference;
     const expo = ref > 0 ? 1 / ref : p.mur.distance ** 2;
@@ -328,7 +366,7 @@ export function creerVue3D() {
     gl.useProgram(prog.p);
     const u = prog.u;
     gl.uniformMatrix4fv(u.uVP, false, VP);
-    gl.uniform3fv(u.uCam, oeil);
+    gl.uniform3fv(u.uCam, oeilMonde);
     gl.uniform3fv(u.uLed, led);
     gl.uniform3fv(u.uAxe, scene.axe);
     gl.uniform1f(u.uExpo, expo);
@@ -408,7 +446,10 @@ export function creerVue3D() {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     el.dataset.rendu = String((+el.dataset.rendu || 0) + 1);
+    // LED RGB : on redessine tant que la vue est affichée (environ 20 images par seconde).
+    if (enAnim && el.isConnected && el.offsetParent !== null) { clearTimeout(minuteurAnim); minuteurAnim = setTimeout(rafraichir, 50); }
   }
+  let minuteurAnim = 0;
 
   function rafraichir() { if (!demande) demande = requestAnimationFrame(dessinerMaintenant); }
   /* Pendant qu'on tourne : rendu rapide (moins de points de LED) ; à l'arrêt, rendu fin. */
@@ -457,7 +498,7 @@ export function creerVue3D() {
   canvas.addEventListener('dblclick', () => { ajusterCamera(); rafraichir(); });
   function deplacer(dx, dy) {
     const ct = Math.cos(cam.tangage), oeil = [cam.distance * ct * Math.sin(cam.lacet), cam.distance * Math.sin(cam.tangage), -cam.distance * ct * Math.cos(cam.lacet)];
-    const v = matriceVue(oeil, [0, 0, 0]), k = cam.distance * 0.0016;
+    const v = matriceVue(oeil, [0, 0, 0]), k = cam.distance * 0.0016; // repère d'affichage, comme cam.cible
     for (let i = 0; i < 3; i++) cam.cible[i] += (-v.d[i] * dx + v.h[i] * dy) * k;
   }
   function zoomer(f) { cam.distance = Math.max(30, Math.min(60000, cam.distance * f)); ajuste = false; bouger(); }

@@ -11,8 +11,9 @@ import { noticeMontage } from '../export/notice.js';
 import { pngPanneau } from '../export/png.js';
 import { pngSimulation } from '../vues/rasters.js';
 import { creerZip } from '../export/zip.js';
+import { piecesAPlat, boiteDunBloc, stlBinaire } from '../export/stl.js';
 import { nomFichier } from './projets.js';
-import { creerLiaisons, champ, calcule, segmente, groupe } from '../ui/champs.js';
+import { creerLiaisons, champ, calcule, segmente, groupe, lies } from '../ui/champs.js';
 import { icone } from '../ui/icones.js';
 import { toast } from '../ui/toast.js';
 
@@ -49,6 +50,20 @@ async function fichiersPng(x) {
   return res;
 }
 
+/* Fichiers STL (impression 3D) selon le mode choisi. */
+function fichiersStl(x) {
+  const ep = Math.max(0.4, +x.p.boite.epaisseur || 3), I = x.p.impression;
+  if (I.mode === 'bloc') {
+    if (x.p.boite.type === 'applique') throw new Error('la boîte d\'un bloc n\'est pas prévue pour l\'applique : choisis « Pièces à plat ».');
+    const b = boiteDunBloc(x.scene, x.r, { ep, jeu: I.jeu });
+    for (const a of b.alertes) toast(a);
+    return [{ nom: 'stl/boite-d-un-bloc.stl', contenu: stlBinaire(b.boite, x.p.nom) },
+      ...(b.fond ? [{ nom: 'stl/fond-bouchon.stl', contenu: stlBinaire(b.fond, x.p.nom + ' fond') }] : [])];
+  }
+  return piecesAPlat(x.r, { plateau: I.plateau, ep, espacement: Math.max(3, x.p.export.espacement) })
+    .map((pl) => ({ nom: `stl/${pl.nom}.stl`, contenu: stlBinaire(pl.tris, x.p.nom + ' ' + pl.nom) }));
+}
+
 function lisezMoi(x) {
   const fab = x.p.fabrication, gravure = fab.mode === 'gravure';
   const lignes = [
@@ -69,7 +84,8 @@ function lisezMoi(x) {
     '  png/          : images à 10 px/mm (noir = matière, blanc = trou)',
     '  patron-carton.html : à imprimer à 100 % pour un prototype en carton',
     '  simulation.png : rendu prévu sur le mur (pénombre de la LED, épaisseur, couleur)',
-    '  notice-montage.html : pièces numérotées, arêtes, vue éclatée et étapes', '',
+    '  notice-montage.html : pièces numérotées, arêtes, vue éclatée et étapes',
+    `  stl/          : impression 3D (${x.p.impression.mode === 'bloc' ? 'boîte d\'un bloc posée sur sa face avant + fond à part' : 'pièces à plat, face extérieure en haut, un fichier par plateau'}), en mm`, '',
     'À savoir :',
   ];
   const asm = x.r.assemblage;
@@ -108,6 +124,7 @@ export async function exporter(type) {
         { nom: 'patron-carton.html', contenu: patronCarton(x.scene, x.r.pochoirs, { titre: x.p.nom }) },
         ...(x.r.simulation ? [{ nom: 'simulation.png', contenu: await pngSimulation(x.r.simulation, x.p.led.couleur) }] : []),
         ...(nt ? [{ nom: 'notice-montage.html', contenu: nt }] : []),
+        ...(() => { try { return fichiersStl(x); } catch (e) { toast('STL non inclus : ' + e.message); return []; } })(),
         { nom: `${x.nom}.ombre-portee.json`, contenu: await projet.exporterJSON() },
         { nom: 'LISEZMOI.txt', contenu: lisezMoi(x) }];
       telecharger(`${x.nom}-decoupe.zip`, await creerZip(f.map((y) => ({ ...y, nom: `${x.nom}/${y.nom}` }))));
@@ -130,6 +147,11 @@ export async function exporter(type) {
     } else if (type === 'patron') {
       const w = ouvrirHtml(patronCarton(x.scene, x.r.pochoirs, { titre: x.p.nom }), `${x.nom}-patron-carton.html`);
       toast(w ? 'Patron ouvert : imprime-le à 100 %' : 'Patron téléchargé : ouvre-le et imprime-le à 100 %');
+    } else if (type === 'stl') {
+      const f = fichiersStl(x);
+      if (f.length === 1) telecharger(`${x.nom}-${f[0].nom.replace('stl/', '')}`, new Blob([f[0].contenu], { type: 'model/stl' }));
+      else telecharger(`${x.nom}-stl.zip`, await creerZip(f.map((y) => ({ ...y, nom: y.nom.replace('stl/', '') }))));
+      toast(f.length === 1 ? 'Fichier STL téléchargé' : `${f.length} fichiers STL (ZIP)`);
     } else if (type === 'notice') {
       const nt = notice(x);
       if (!nt) { toast('Notice indisponible : le calcul de l\'assemblage a échoué.'); return; }
@@ -150,8 +172,7 @@ export function panneauExport() {
   const bt = (ico, texte, type, principal) => h('button', { class: 'btn large' + (principal ? ' principal' : ''), type: 'button', html: icone(ico, 18) + ' ' + texte, onclick: () => exporter(type) });
   corps.append(
     groupe(null,
-      h('div', { class: 'ligne-choix' }, h('span', { class: 'etiquette' }, 'Face posée vers le laser'),
-        segmente(L, { libelle: 'Face posée vers le laser', chemin: 'export.face', options: [['exterieure', 'Extérieure'], ['interieure', 'Intérieure']] })),
+      segmente(L, { libelle: 'Face posée vers le laser', titre: 'Face posée vers le laser', chemin: 'export.face', options: [['exterieure', 'Extérieure'], ['interieure', 'Intérieure']] }),
       bt('telecharger', 'Tout télécharger (ZIP)', 'tout', true),
       bt('pochoir', 'Planches SVG (LightBurn)', 'planches'),
       bt('telecharger', 'Un SVG par panneau', 'panneaux'),
@@ -161,9 +182,14 @@ export function panneauExport() {
       bt('montage', 'Notice de montage', 'notice'),
       aideCalques),
     groupe('Résumé', resume),
+    groupe('Impression 3D',
+      segmente(L, { libelle: 'Impression 3D', titre: 'Pièces', chemin: 'impression.mode', options: [['plat', 'À plat'], ['bloc', 'Boîte d\'un bloc']] }),
+      lies(L, { cle: 'plateau', libelle: 'Plateau carré', defs: [{ libelle: 'Plateau : largeur', chemin: 'impression.plateau.l', min: 50, max: 2000, pas: 5, dec: 0 }, { libelle: 'Plateau : profondeur', chemin: 'impression.plateau.h', min: 50, max: 2000, pas: 5, dec: 0 }] }),
+      champ(L, { libelle: 'Jeu du fond (bouchon)', chemin: 'impression.jeu', min: 0, max: 2, pas: 0.05, dec: 2, curseur: [0, 1] }),
+      bt('cube', 'Fichiers STL (impression 3D)', 'stl'),
+      h('p', { class: 'aide' }, 'À plat : chaque pièce (créneaux compris) rangée sur les plateaux, face extérieure en haut. D\'un bloc : la boîte entière, coins en onglet, posée sur sa face avant ; le fond est un bouchon à part, pour mettre la LED. Imprime en matière opaque (noir de préférence) ; les ponts restent nécessaires.')),
     groupe('Plaque',
-      champ(L, { libelle: 'Largeur', chemin: 'export.plaque.l', min: 20, max: 5000, pas: 10, dec: 0 }),
-      champ(L, { libelle: 'Hauteur', chemin: 'export.plaque.h', min: 20, max: 5000, pas: 10, dec: 0 }),
+      lies(L, { cle: 'plaque', defs: [{ libelle: 'Largeur', chemin: 'export.plaque.l', min: 20, max: 5000, pas: 10, dec: 0 }, { libelle: 'Hauteur', chemin: 'export.plaque.h', min: 20, max: 5000, pas: 10, dec: 0 }] }),
       champ(L, { libelle: 'Espace entre pièces', chemin: 'export.espacement', min: 0, max: 100, pas: 1 }),
       calcule(L, { libelle: 'Plaques nécessaires', unite: '', dec: 0, valeur: () => nbPlaques })));
   let nbPlaques = NaN, dernier = null;

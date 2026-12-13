@@ -8,6 +8,7 @@ import { creerVisionneuse } from './visionneuse.js';
 import { dessinerMur, dessinerBoite, dessinerEnsemble, dessinerPochoirs, dessinerEclate, pieceSous } from './dessins.js';
 import { dimensionsArriere, anglesPyramide } from '../geometrie/lampe.js';
 import { creerVue3D } from './vue3d.js';
+import { anime, couleurA } from '../noyau/couleur-led.js';
 
 const VUES = [
   ['mur', 'Mur'],
@@ -40,7 +41,7 @@ export function creerCentre() {
   const barreBoite = h('div', { class: 'seg vue-affichage', role: 'group', 'aria-label': 'Vue de la boîte', hidden: true }, boutonsBoite);
   const boutonRayons = h('button', { type: 'button', 'aria-pressed': 'true', title: 'Rayons de la LED aux coins des zones éclairées', onclick: () => { rayons = !rayons; boutonRayons.setAttribute('aria-pressed', String(rayons)); vue3d.rayons(rayons); } }, 'Rayons');
   const barre3d = h('div', { class: 'seg vue-affichage', role: 'group', 'aria-label': 'Point de vue 3D', hidden: true },
-    ...MODES_3D.map(([id, t]) => h('button', { type: 'button', title: id === 'piece' ? 'Toute la pièce' : id === 'lampe' ? 'La lampe de près' : 'Le mur, de derrière la lampe', onclick: () => vue3d.preReglage(id) }, t)), boutonRayons);
+    ...MODES_3D.map(([id, t]) => h('button', { type: 'button', 'data-mode': id, title: id === 'piece' ? 'Toute la pièce' : id === 'lampe' ? 'La lampe de près' : 'Le mur (ou le sol) en grand', onclick: () => vue3d.preReglage(id) }, t)), boutonRayons);
   // Avant / après : curseur entre l'image voulue (à gauche) et la projection simulée (à droite).
   const curseur = h('input', { type: 'range', min: '0', max: '1000', value: '500', class: 'curseur-comparer', 'aria-label': 'Curseur avant / après', hidden: true, oninput: (e) => { comparer = +e.target.value / 1000; placerCurseur(); } });
   const cadre = h('div', { class: 'vue-cadre' },
@@ -63,6 +64,7 @@ export function creerCentre() {
     curseur.hidden = !(id === 'mur' && affichage === 'comparer');
     majBarreEd();
     dessiner();
+    animerLed();
   }
   function choisirAffichage(id) {
     affichage = id;
@@ -142,8 +144,11 @@ export function creerCentre() {
     for (const tx of svg.querySelectorAll('#etiq-comparer text')) tx.setAttribute('x', x);
   }
 
+  let enRetard = false;
+  addEventListener('mise-en-page:rendu', (e) => { if (!e.detail && enRetard) { enRetard = false; requestAnimationFrame(() => { for (const v of Object.values(visionneuses)) v.ajuster(); dessiner(); }); } });
   function dessiner() {
     if (!scene) return;
+    if (document.documentElement.classList.contains('rendu-detache')) { enRetard = true; return; }
     if (vue === '3d') { vue3d.majScene(scene, calcul); legende.textContent = texteLegende(scene, vue, affichage, calcul); return; }
     const v = visionneuses[vue], r = cadre.getBoundingClientRect(), portrait = r.height > r.width * 1.15;
     const d = vue === 'mur' ? dessinerMur(scene, { affichage, calcul, comparer })
@@ -154,7 +159,29 @@ export function creerCentre() {
     legende.textContent = texteLegende(scene, vue, affichage, calcul, edition, pointA, modeBoite);
   }
 
-  ecouter('scene:change', (s) => { scene = s; majBarreEd(); dessiner(); });
+  ecouter('scene:change', (s) => {
+    scene = s; majBarreEd();
+    const b = boutons[VUES.findIndex(([id]) => id === 'mur')], t = s.sol ? 'Sol' : 'Mur';
+    if (b && b.textContent !== t) b.textContent = t;
+    const b3 = barre3d.querySelector('[data-mode=mur]');
+    if (b3 && b3.textContent !== t) b3.textContent = t;
+    dessiner(); animerLed();
+  });
+  /* LED RGB : la simulation est dessinée en blanc, on change la teinte du filtre ~20 fois par seconde. */
+  let animLed = 0;
+  function animerLed() {
+    clearTimeout(animLed);
+    const led = scene?.projet?.led;
+    if (!anime(led) || vue !== 'mur' || document.documentElement.classList.contains('sans-animations')) {
+      const m0 = visionneuses.mur.el.querySelector('#matrice-led');
+      if (m0 && led) { const [r0, g0, b0] = couleurA(led, 0); m0.setAttribute('values', `${r0} 0 0 0 0 0 ${g0} 0 0 0 0 0 ${b0} 0 0 0 0 0 1 0`); }
+      return;
+    }
+    const m = visionneuses.mur.el.querySelector('#matrice-led');
+    if (m && cadre.isConnected && cadre.offsetParent !== null) { const [r, g, b] = couleurA(led, performance.now() / 1000); m.setAttribute('values', `${r} 0 0 0 0 0 ${g} 0 0 0 0 0 ${b} 0 0 0 0 0 1 0`); }
+    animLed = setTimeout(animerLed, 50);
+  }
+  ecouter('parametres:change', () => animerLed());
   ecouter('pochoirs:change', (c) => { calcul = c; if (vue === 'mur' || vue === 'pochoirs' || vue === '3d' || (vue === 'boite' && modeBoite === 'eclatee')) dessiner(); else legende.textContent = texteLegende(scene, vue, affichage, calcul, edition, null, modeBoite); });
   let minuteur = 0;
   ecouter('calcul:etat', (e) => {
@@ -204,7 +231,7 @@ function texteLegende(scene, vue, affichage, calcul, edition = 'voir', pointA = 
     if (affichage === 'lumiere') return `Lumière simulée : pochoirs actuels, LED de ${f(p.led.taille)} mm (pénombre${sim?.echantillons > 1 ? `, ${sim.echantillons} points` : ''}), épaisseur, couleur${score}`;
     if (affichage === 'comparer') return `Avant / après : image voulue à gauche du curseur, simulation à droite${score}`;
     if (affichage === 'image') return 'Image visée, en noir et blanc · le cadre orange est l\'image entière';
-    return `Mur à ${f(p.mur.distance)} mm de la LED · cotes en mm · molette ou pincement pour zoomer`;
+    return scene.sol ? `Sol à ${f(p.mur.distance)} mm sous la LED, vu d'en haut · cotes en mm · molette ou pincement pour zoomer` : `Mur à ${f(p.mur.distance)} mm de la LED · cotes en mm · molette ou pincement pour zoomer`;
   }
   if (vue === 'pochoirs') {
     const po = calcul?.pochoirs || [];
@@ -229,7 +256,7 @@ function texteLegende(scene, vue, affichage, calcul, edition = 'voir', pointA = 
     return `Montage : ${asm.pieces.reduce((s, x) => s + x.quantite, 0)} pièces numérotées · ${asm.aretes.length} arêtes (${t}) · la notice de montage est dans Export`;
   }
   if (vue === '3d') return 'Glisser pour tourner · molette ou pincement pour zoomer · clic droit ou deux doigts pour déplacer · double-clic pour revenir · ombres calculées par rayons depuis la surface de la LED';
-  if (vue === 'ensemble') return `Lampe tournée de ${f(p.mur.lacet)}° et inclinée de ${f(p.mur.tangage)}°`;
+  if (vue === 'ensemble') return scene.sol ? `Lampe à ${f(p.mur.distance)} mm au-dessus du sol, ${Math.abs(Math.abs(p.mur.tangage) - 180) < 0.01 ? 'posée, fond en bas' : Math.abs(p.mur.tangage) < 0.01 ? 'suspendue, face en bas' : `inclinée de ${f(p.mur.tangage)}°`}` : `Lampe tournée de ${f(p.mur.lacet)}° et inclinée de ${f(p.mur.tangage)}°`;
   if (b.type === 'pyramide') {
     const a = dimensionsArriere(b), an = anglesPyramide(b);
     return `Face ${f(b.face.l)} × ${f(b.face.h)} · arrière ${f(a.l)} × ${f(a.h)} · profondeur ${f(b.profondeur)} · panneaux à ${f(an.cotes)}° / ${f(an.hautBas)}° (cotes intérieures)`;

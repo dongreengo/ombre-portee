@@ -123,3 +123,95 @@
 /* ---------- Étape 3 : fabrication ---------- */
 .visionneuse.en-edition { cursor: crosshair; }
 .ligne-retouches { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* ---------- Étape 7 : bulles d'aide, curseurs, proportions liées, paramètres ---------- */
+.avec-aide { display: inline-flex; align-items: center; gap: 4px; min-width: 0; }
+.avec-aide > label, .avec-aide > span:first-child { min-width: 0; }
+.ligne .avec-aide label { font-size: .86rem; }
+.bt-aide { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--muted); opacity: .75; }
+.bt-aide:hover, .bt-aide:focus-visible { color: var(--accent); opacity: 1; background: var(--accent-soft); }
+.mode-mobile .bt-aide { width: 32px; height: 32px; }
+.sans-bulles .bt-aide { display: none; }
+.bulle { position: fixed; z-index: 80; padding: 8px 11px; border-radius: 10px; background: var(--fg); color: var(--bg); font-size: .82rem; line-height: 1.4; box-shadow: var(--ombre); pointer-events: none; }
+.case-ligne { display: flex; align-items: center; gap: 4px; }
+.case-ligne .case { flex: 1; min-width: 0; }
+.seg-aide { display: flex; align-items: center; gap: 4px; }
+.seg-aide .seg { flex: 1; min-width: 0; }
+.ligne-choix > .avec-aide { justify-content: flex-start; }
+
+/* Curseur sous la valeur */
+.ligne .curseur { grid-column: 1 / -1; width: 100%; margin: -2px 0 2px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+.mode-mobile .ligne .curseur { height: 28px; }
+.sans-curseurs .ligne .curseur { display: none; }
+
+/* Proportions liées : une chaîne à droite des champs */
+.lies { display: grid; grid-template-columns: minmax(0, 1fr) 26px; gap: 0 4px; }
+.lies-champs { display: grid; gap: 8px; min-width: 0; }
+.lies-chaine { display: grid; grid-template-rows: 1fr auto 1fr; justify-items: center; align-items: center; padding: 10px 0; }
+.lies-chaine .accolade { grid-row: 1 / -1; grid-column: 1; width: 8px; height: 100%; border: 1.5px solid var(--line); border-left: 0; border-radius: 0 6px 6px 0; justify-self: start; }
+.lies.actif .accolade { border-color: var(--accent); }
+.bt-lien { grid-row: 2; grid-column: 1; width: 26px; height: 26px; display: grid; place-items: center; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); color: var(--muted); }
+.bt-lien[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.mode-mobile .lies { grid-template-columns: minmax(0, 1fr) 36px; }
+.mode-mobile .bt-lien { width: 36px; height: 36px; }
+
+/* Dialogue des paramètres */
+.dialogue.large { width: min(640px, calc(100vw - 24px)); }
+.dialogue-defile { max-height: calc(100dvh - 140px); overflow-y: auto; display: grid; gap: 14px; padding-right: 2px; }
+.param { display: grid; gap: 8px; padding: 12px; border-radius: 14px; background: var(--surface-2); }
+.param h3 { display: flex; align-items: center; gap: 8px; }
+.pastilles { display: flex; gap: 8px; flex-wrap: wrap; }
+.pastille-choix { width: 34px; height: 34px; border-radius: 50%; border: 3px solid transparent; box-shadow: inset 0 0 0 2px var(--surface); }
+.pastille-choix[aria-pressed="true"] { border-color: var(--fg); }
+/* ---------- Étape 9 : bibliothèque et retouche d'image ---------- */
+.bibliotheque .dialogue-corps { max-height: min(88dvh, 900px); }
+.biblio-barre { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.biblio-barre .seg { flex: 1 1 260px; }
+.biblio-cherche { position: relative; flex: 1 1 160px; display: flex; align-items: center; }
+.biblio-cherche > svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.biblio-cherche .champ { padding-left: 32px; width: 100%; }
+.biblio-barre > select { flex: 0 1 170px; }
+.biblio-contenu { min-height: 200px; overflow-y: auto; display: grid; gap: 10px; align-content: start; }
+.biblio-pied { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; border-top: 1px solid var(--line); padding-top: 10px; }
+.biblio-pied .aide { flex: 1 1 100%; margin: 0; }
+.fiches { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+.fiche { position: relative; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--surface); }
+.fiche[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.fiche-image { all: unset; display: block; aspect-ratio: 16 / 10; background: #0e0c10; cursor: pointer; }
+.fiche-image:disabled { cursor: default; }
+.fiche-image:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fiche-image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.fiche-vide { width: 100%; height: 100%; display: grid; place-items: center; color: #6b6474; }
+.fiche-etoile { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); color: #fff; cursor: pointer; }
+.fiche-etoile[aria-pressed="true"] { color: #ffc940; }
+.fiche-etoile[aria-pressed="true"] svg { fill: currentColor; }
+.fiche-texte { padding: 8px 10px 0; display: grid; gap: 1px; min-width: 0; }
+.fiche-texte b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fiche-texte span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fiche-actions { display: flex; align-items: center; gap: 4px; padding: 6px 8px 8px; margin-top: auto; }
+.fiche-actions > :first-child { margin-right: auto; }
+.mode-mobile .fiches { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+/* Retouche */
+.dialogue.retouche { width: min(1180px, 96vw); max-width: none; height: min(860px, 94dvh); padding: 0; }
+.retouche-corps { display: flex; flex-direction: column; height: 100%; padding: 14px 16px; gap: 10px; box-sizing: border-box; }
+.retouche-plan { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 280px; gap: 14px; }
+.retouche-gauche { display: flex; flex-direction: column; gap: 8px; min-height: 0; min-width: 0; }
+.retouche-outils { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.retouche-options { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; min-height: 36px; }
+.retouche-options .retouche-curseur { flex: 1 1 200px; }
+.retouche-zone { flex: 1; min-height: 160px; border-radius: 12px; overflow: hidden; touch-action: none;
+  background: repeating-conic-gradient(#8883 0 25%, transparent 0 50%) 0 0 / 20px 20px; }
+.retouche-vue { width: 100%; height: 100%; display: block; }
+.retouche-droite { overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.retouche-reglages { display: grid; gap: 8px; }
+.retouche-curseur { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; font-size: .85rem; }
+.retouche-curseur input { grid-column: 1 / -1; width: 100%; accent-color: var(--accent); }
+.retouche-curseur output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.retouche-effets { display: flex; flex-wrap: wrap; gap: 6px; }
+.retouche-pied { flex-wrap: wrap; }
+.mode-mobile .retouche-plan { grid-template-columns: 1fr; grid-template-rows: minmax(240px, 1fr) auto; overflow-y: auto; }
+.mode-mobile .retouche-droite { overflow: visible; }
+/* LED RGB */
+.pastille-choix.petite { width: 28px; height: 28px; cursor: pointer; }
+.pastille-plus { display: grid; place-items: center; background: var(--surface-2); color: var(--fg); position: relative; overflow: hidden; }
+.pastille-plus input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }

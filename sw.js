@@ -1,6 +1,6 @@
 /* Service worker : garde une copie de l'appli sur l'appareil pour qu'elle marche hors ligne.
    À CHAQUE MISE À JOUR : augmenter VERSION (même numéro que src/config.js) et compléter FICHIERS si besoin. */
-const VERSION = '0.6.0';
+const VERSION = '1.1.0';
 const CACHE = `ombre-portee-${VERSION}`;
 
 const FICHIERS = [
@@ -25,6 +25,9 @@ const FICHIERS = [
   './src/export/eclate.js', './src/export/notice.js',
   './src/vues/rasters.js',
   './src/vues/vue3d.js',
+  './src/ui/parametres.js', './src/ui/aides.js', './src/ui/fenetre-rendu.js', './src/noyau/couleur-led.js',
+  './src/panneaux/parametres.js', './src/panneaux/bibliotheque.js', './src/panneaux/retouche.js',
+  './src/export/triangulation.js', './src/export/stl.js',
 ];
 
 self.addEventListener('install', (e) => {

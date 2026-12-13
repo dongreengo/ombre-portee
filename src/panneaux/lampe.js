@@ -5,7 +5,7 @@ import * as projet from '../noyau/projet.js';
 import { BOITES, MATERIAUX, TYPES_BOITE } from '../noyau/prereglages.js';
 import { appliquerPrereglageBoite, appliquerMateriau, panneauLibreParDefaut, changerType } from '../noyau/modele.js';
 import { dimensionsArriere, anglesPyramide } from '../geometrie/lampe.js';
-import { creerLiaisons, champ, calcule, choix, caseACocher, segmente, groupe } from '../ui/champs.js';
+import { creerLiaisons, champ, calcule, choix, caseACocher, segmente, groupe, lies } from '../ui/champs.js';
 import { icone } from '../ui/icones.js';
 
 const cleStructure = (p) => [p.boite.type, p.boite.angleImpose, p.boite.libres.map((l) => l.id).join(',')].join('|');
@@ -24,17 +24,17 @@ export function panneauLampe() {
           options: [['', '— personnalisée —'], ...Object.entries(BOITES).map(([id, x]) => [id, x.nom])],
           appliquer: (q, v) => appliquerPrereglageBoite(q, v),
         }),
-        (() => { const s = segmente(L, { libelle: 'Type de boîte', chemin: 'boite.type', options: Object.entries(TYPES_BOITE), appliquer: (q, v) => changerType(q, v) }); s.classList.add('seg-grille'); return s; })()),
+        (() => { const s = segmente(L, { libelle: 'Type de boîte', chemin: 'boite.type', options: Object.entries(TYPES_BOITE), appliquer: (q, v) => changerType(q, v) }); (s.querySelector('.seg') || s).classList.add('seg-grille'); return s; })()),
     ];
     // Une dimension saisie à la main : la boîte n'est plus celle du préréglage.
     const perso = (chemin, o) => champ(L, { chemin, ...o, apres: (q) => { q.boite.prereglage = ''; } });
+    // Dimensions liées (chaîne) : en changer une change les autres dans la même proportion.
+    const lieesPerso = (cle, defs) => lies(L, { cle, defs: defs.map(([chemin, o]) => ({ chemin, ...o, apres: (q) => { q.boite.prereglage = ''; } })) });
 
     if (b.type === 'pyramide') {
       blocs.push(groupe('Ouverture de face',
-        h('div', { class: 'paire' }, perso('boite.face.l', { libelle: 'Largeur', min: 1, max: 2000 }), perso('boite.face.h', { libelle: 'Hauteur', min: 1, max: 2000 })),
-        perso('boite.profondeur', { libelle: 'Profondeur (fond → face)', min: 1, max: 2000 }),
-        h('div', { class: 'ligne-choix' }, h('span', { class: 'etiquette' }, 'Face avant'),
-          segmente(L, { libelle: 'Face avant', chemin: 'boite.faceMode', options: [['ouverte', 'Ouverte'], ['pochoir', 'Découpée'], ['pleine', 'Pleine']] })),
+        lieesPerso('pyramide-face', [['boite.face.l', { libelle: 'Largeur', min: 1, max: 2000 }], ['boite.face.h', { libelle: 'Hauteur', min: 1, max: 2000 }], ['boite.profondeur', { libelle: 'Profondeur (fond → face)', min: 1, max: 2000 }]]),
+        segmente(L, { libelle: 'Face avant', titre: 'Face avant', chemin: 'boite.faceMode', options: [['ouverte', 'Ouverte'], ['pochoir', 'Découpée'], ['pleine', 'Pleine']] }),
         h('p', { class: 'aide' }, 'Ouverte : un carré de lumière au centre du mur. Découpée : l\'image continue au centre. Pleine : centre dans l\'ombre.')));
       blocs.push(groupe('Arrière et angle des panneaux',
         caseACocher(L, { libelle: 'Imposer l\'angle des panneaux', chemin: 'boite.angleImpose' }),
@@ -43,26 +43,22 @@ export function panneauLampe() {
           calcule(L, { libelle: 'Largeur arrière', valeur: (q) => dimensionsArriere(q.boite).l }),
           calcule(L, { libelle: 'Hauteur arrière', valeur: (q) => dimensionsArriere(q.boite).h }),
         ] : [
-          h('div', { class: 'paire' }, perso('boite.arriere.l', { libelle: 'Largeur', min: 1, max: 3000 }), perso('boite.arriere.h', { libelle: 'Hauteur', min: 1, max: 3000 })),
+          lieesPerso('pyramide-arriere', [['boite.arriere.l', { libelle: 'Largeur', min: 1, max: 3000 }], ['boite.arriere.h', { libelle: 'Hauteur', min: 1, max: 3000 }]]),
           calcule(L, { libelle: 'Angle gauche / droite', unite: '°', valeur: (q) => anglesPyramide(q.boite).cotes }),
           calcule(L, { libelle: 'Angle haut / bas', unite: '°', valeur: (q) => anglesPyramide(q.boite).hautBas }),
         ]),
         h('p', { class: 'aide' }, 'Cotes intérieures (faces qui regardent la LED). Angle positif : la boîte s\'évase vers l\'arrière.')));
     } else if (b.type === 'boite') {
       blocs.push(groupe('Dimensions intérieures',
-        perso('boite.face.l', { libelle: 'Largeur', min: 1, max: 2000 }),
-        perso('boite.face.h', { libelle: 'Hauteur', min: 1, max: 2000 }),
-        perso('boite.profondeur', { libelle: 'Profondeur', min: 1, max: 2000 }),
+        lieesPerso('boite', [['boite.face.l', { libelle: 'Largeur', min: 1, max: 2000 }], ['boite.face.h', { libelle: 'Hauteur', min: 1, max: 2000 }], ['boite.profondeur', { libelle: 'Profondeur', min: 1, max: 2000 }]]),
         h('p', { class: 'aide' }, 'Les 5 faces (avant, haut, bas, gauche, droite) sont des pochoirs ; le fond porte la LED.')));
     } else if (b.type === 'applique') {
       blocs.push(groupe('Cadre (cotes intérieures)',
-        h('div', { class: 'paire' }, perso('boite.face.l', { libelle: 'Largeur', min: 10, max: 1000 }), perso('boite.face.h', { libelle: 'Hauteur', min: 10, max: 1000 })),
-        perso('boite.profondeur', { libelle: 'Hauteur des côtés', min: 5, max: 500, titre: 'Du fond (contre le mur) au bord libre' }),
+        lieesPerso('applique', [['boite.face.l', { libelle: 'Largeur', min: 10, max: 1000 }], ['boite.face.h', { libelle: 'Hauteur', min: 10, max: 1000 }], ['boite.profondeur', { libelle: 'Hauteur des côtés', min: 5, max: 500, titre: 'Du fond (contre le mur) au bord libre' }]]),
         h('p', { class: 'aide' }, 'Le fond est plaqué contre le mur et porte ton image. Les 4 côtés sont les pochoirs : leur bord libre est découpé, et leur ombre dessine la silhouette sur le mur, tout autour du cadre. La LED est au bout d\'une tige, devant le fond (panneau LED).')));
     } else if (b.type === 'plat') {
       blocs.push(groupe('Panneau',
-        perso('boite.plat.l', { libelle: 'Largeur', min: 1, max: 2000 }),
-        perso('boite.plat.h', { libelle: 'Hauteur', min: 1, max: 2000 }),
+        lieesPerso('plat', [['boite.plat.l', { libelle: 'Largeur', min: 1, max: 2000 }], ['boite.plat.h', { libelle: 'Hauteur', min: 1, max: 2000 }]]),
         perso('boite.distancePlat', { libelle: 'Distance LED → panneau', min: 1, max: 2000 })));
     } else {
       const cartes = b.libres.map((f, i) => {
@@ -79,7 +75,7 @@ export function panneauLampe() {
           h('div', { class: 'paire' },
             perso(base + 'x', { libelle: 'Centre X' }), perso(base + 'y', { libelle: 'Centre Y' }),
             perso(base + 'z', { libelle: 'Centre Z' }), h('span'),
-            perso(base + 'l', { libelle: 'Largeur', min: 1, max: 3000 }), perso(base + 'h', { libelle: 'Hauteur', min: 1, max: 3000 }),
+            h('div', { style: 'grid-column:1/-1' }, lieesPerso('libre', [[base + 'l', { libelle: 'Largeur', min: 1, max: 3000 }], [base + 'h', { libelle: 'Hauteur', min: 1, max: 3000 }]])),
             perso(base + 'lacet', { libelle: 'Lacet', unite: '°', min: -180, max: 180 }), perso(base + 'tangage', { libelle: 'Tangage', unite: '°', min: -90, max: 90 }),
             perso(base + 'roulis', { libelle: 'Roulis', unite: '°', min: -180, max: 180 })));
       });

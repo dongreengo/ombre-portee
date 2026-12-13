@@ -4,7 +4,7 @@
 import { h, fmtNombre } from '../noyau/utils.js';
 import { ecouter } from '../noyau/bus.js';
 import * as projet from '../noyau/projet.js';
-import { creerLiaisons, champ, caseACocher, segmente, groupe } from '../ui/champs.js';
+import { creerLiaisons, champ, caseACocher, segmente, groupe, lies } from '../ui/champs.js';
 import { icone } from '../ui/icones.js';
 import { exporter } from './export.js';
 
@@ -75,8 +75,7 @@ export function panneauMontage() {
         h('p', { class: 'aide' }, 'Le fond est collé aux côtés. Les trous de suspension, en trou de serrure, s\'accrochent sur deux vis à tête. L\'interrupteur se met sur le câble.')));
     } else if (aFond) {
       blocs.push(groupe('Fond',
-        h('div', { class: 'ligne-choix' }, h('span', { class: 'etiquette' }, 'Accès à la LED'),
-          segmente(L, { libelle: 'Accès à la LED', chemin: 'assemblage.acces', options: [['colle', 'Collé'], ['couvercle', 'Amovible'], ['trappe', 'Trappe']] })),
+        segmente(L, { libelle: 'Accès à la LED', titre: 'Accès à la LED', chemin: 'assemblage.acces', options: [['colle', 'Collé'], ['couvercle', 'Amovible'], ['trappe', 'Trappe']] }),
         h('p', { class: 'aide' }, AIDE_ACCES[A.acces] || ''),
         caseACocher(L, { libelle: 'Support de LED', chemin: 'assemblage.support' }),
         ...(A.support ? [
@@ -85,12 +84,10 @@ export function panneauMontage() {
         ] : []),
         infoSupport,
         champ(L, { libelle: 'Passage de câble (Ø)', chemin: 'assemblage.cable', min: 0, max: 30, pas: 0.5, dec: 1, titre: '0 : pas de trou' }),
-        h('div', { class: 'ligne-choix' }, h('span', { class: 'etiquette' }, 'Interrupteur'),
-          segmente(L, { libelle: 'Interrupteur', chemin: 'assemblage.interrupteur', options: [['aucun', 'Aucun'], ['rond', 'Rond'], ['rect', 'Rectangle']] })),
+        segmente(L, { libelle: 'Interrupteur', titre: 'Interrupteur', chemin: 'assemblage.interrupteur', options: [['aucun', 'Aucun'], ['rond', 'Rond'], ['rect', 'Rectangle']] }),
         ...(A.interrupteur === 'rond' ? [champ(L, { libelle: 'Diamètre', chemin: 'assemblage.inter.d', min: 3, max: 40, pas: 0.5, dec: 1 })] : []),
         ...(A.interrupteur === 'rect' ? [
-          champ(L, { libelle: 'Largeur', chemin: 'assemblage.inter.l', min: 3, max: 60, pas: 0.5, dec: 1 }),
-          champ(L, { libelle: 'Hauteur', chemin: 'assemblage.inter.h', min: 3, max: 60, pas: 0.5, dec: 1 }),
+          lies(L, { cle: 'interrupteur', defs: [{ libelle: 'Largeur', chemin: 'assemblage.inter.l', min: 3, max: 60, pas: 0.5, dec: 1 }, { libelle: 'Hauteur', chemin: 'assemblage.inter.h', min: 3, max: 60, pas: 0.5, dec: 1 }] }),
         ] : []),
         h('p', { class: 'aide' }, 'Le support, le passage de câble et l\'interrupteur sont découpés dans le fond ; l\'interrupteur est placé à la première place libre.')));
     }

@@ -3,7 +3,7 @@
 Générateur de pochoirs pour lampes à projection d'ombre. On donne l'image voulue sur le mur, l'appli calcule les panneaux à découper au laser.
 Appli web installable (PWA), qui marche hors ligne, sur PC et sur téléphone Android. Les projets restent sur l'appareil.
 
-> **État : version 0.6.0.** Les 5 étapes du plan sont faites, plus un nouveau type de lampe : l'**applique** (cadre fixé au mur, LED sur une tige, silhouette tout autour du cadre). On dimensionne la lampe, on choisit l'image voulue sur le mur, et l'appli calcule des pochoirs **fabricables** (ponts, épaisseur, netteté, matière minimale, ou acrylique gravé) et toutes les pièces de la boîte (créneaux ou biseaux, kerf, fond équipé, notice). Elle simule fidèlement la lumière sur le mur (pénombre de la LED, couleur), la montre en **3D** et en **avant / après**, et exporte les fichiers de découpe (SVG en mm pour LightBurn, PNG, patron carton). Il existe aussi un APK Android.
+> **État : version 1.1.0.** Les 11 étapes du plan sont faites. Nouveautés depuis la 0.6.0 : menu **Paramètres** et bulles d'aide, curseurs et valeurs liées (proportions gardées), **panneaux détachables** et rendu dans une **autre fenêtre** (2ᵉ écran), **bibliothèque** (projets, modèles, images gardées, sauvegarde complète) et **retouche d'image**, projection **au sol ou sur une table** (lampe suspendue ou posée sur une tour), **LED RGB** et arc-en-ciel, export **STL** pour l'impression 3D. On dimensionne la lampe, on choisit l'image voulue sur le mur, et l'appli calcule des pochoirs **fabricables** (ponts, épaisseur, netteté, matière minimale, ou acrylique gravé) et toutes les pièces de la boîte (créneaux ou biseaux, kerf, fond équipé, notice). Elle simule fidèlement la lumière sur le mur (pénombre de la LED, couleur), la montre en **3D** et en **avant / après**, et exporte les fichiers de découpe (SVG en mm pour LightBurn, PNG, patron carton). Il existe aussi un APK Android.
 
 ## Principe
 
@@ -31,7 +31,7 @@ Ouvrir `index.html` par double-clic ne marche pas : le navigateur bloque les mod
 ## Sur le téléphone
 
 - Version en ligne : https://dongreengo.github.io/ombre-portee/, puis Chrome → ⋮ → « Ajouter à l'écran d'accueil ».
-- Version APK : le dossier **Android - fichiers prêts** contient `OmbrePortee-v0.5.0-a-installer.apk` (à copier sur le téléphone et ouvrir) et le `.aab` pour Google Play. Même modèle que My Studio : l'appli ouvre la version en ligne, garde une copie hors ligne et se met à jour toute seule à chaque publication (l'APK 0.5.0 reçoit donc la version 0.6.0 sans être reconstruit).
+- Version APK : le dossier **Android - fichiers prêts** contient `OmbrePortee-v0.5.0-a-installer.apk` (à copier sur le téléphone et ouvrir) et le `.aab` pour Google Play. Même modèle que My Studio : l'appli ouvre la version en ligne, garde une copie hors ligne et se met à jour toute seule à chaque publication (l'APK 0.5.0 reçoit donc la version 1.1.0 sans être reconstruit).
 - Dans l'APK, les exports (ZIP, SVG, PNG, notice) sont enregistrés dans **Téléchargements/Ombre Portée**. Le bouton retour ferme d'abord le tiroir ou le dialogue ouvert.
 - Reconstruire l'APK : double-clic sur **Android\Construire l'APK.cmd** (même clé de signature que Myfav's ; à refaire seulement si le dossier Android change, en augmentant `versionCode` dans `Android\app\build.gradle`). Pour essayer l'appli Android avec la version du PC avant publication : `Android\construire.ps1 -Test`, puis `adb reverse tcp:8771 tcp:8771` avec le téléphone branché en USB (ou l'émulateur) et Lancer Ombre Portée en route.
 
@@ -41,12 +41,12 @@ Ouvrir `index.html` par double-clic ne marche pas : le navigateur bloque les mod
 |---|---|
 | **Image** | Image voulue sur le mur : une image pour tout le mur, ou une par panneau. Choisir un fichier ou un exemple (couronne de sapins pour l'applique, ciel étoilé, forêt, anneaux et lettres, grille de contrôle). Position et largeur sur le mur, miroir, seuil noir et blanc (automatique ou réglé), lissage, inversion, ombre ou lumière autour de l'image |
 | **Lampe** | Préréglage (pyramide de référence, cube 15 cm, panneau plat, applique), type de boîte (pyramide tronquée, boîte droite, panneau plat, libre, applique), dimensions intérieures (applique : largeur et hauteur du cadre, hauteur des côtés), angle des panneaux (calculé ou imposé), face avant de la pyramide (ouverte, découpée ou pleine), matériau et épaisseur, bord non découpé |
-| **LED** | Préréglage (CMS 1 mm, puce 1 W, lampe de téléphone), taille de la zone qui éclaire, position X/Y/Z (applique : hauteur au-dessus du fond, décalage X/Y, dépassement du bord libre), couleur |
+| **LED** | Préréglage (CMS 1 mm, puce 1 W, lampe de téléphone), taille de la zone qui éclaire, position X/Y/Z (applique : hauteur au-dessus du fond, décalage X/Y, dépassement du bord libre), couleur : fixe (13 teintes ou au choix), **LED RGB** (cycle de couleurs modifiable, fondu entre elles) ou **arc-en-ciel**, durée d'un tour. La simulation et la 3D montrent l'animation |
 | **Fabrication** | Découpe (MDF, carton) ou acrylique peint et gravé. Ponts automatiques (largeur, 1 ou 2 par îlot) et retouches à la main ; épaisseur du matériau (signaler, élargir les trous, découpe en biais) ; matière minimale entre deux découpes (signaler ou renforcer) ; netteté (détail mini par panneau, épaissir les détails trop fins) ; précision du calcul |
 | **Montage** | Assemblage des panneaux : créneaux (largeur, nombre imposé), biseaux (angle de coupe donné pour chaque arête) ou bords droits ; kerf (largeur du trait laser) ; fond : collé, amovible (créneaux avec 0,15 mm de jeu) ou trappe vissée, support de LED (croix ou cales, à la hauteur exacte de la LED), passage de câble, interrupteur rond ou rectangulaire ; applique : diamètre de la tige, trous de suspension ; notice de montage |
-| **Mur** | Distance LED → mur (applique : calculée), lampe tournée ou inclinée, hauteur de la LED, distance au plafond, largeur du mur, plafond comme 2ᵉ surface |
+| **Mur / Sol** | L'image se forme sur **un mur** ou **le sol / une table**. Mur : distance LED → mur (applique : calculée), lampe tournée ou inclinée, hauteur de la LED, distance au plafond, largeur du mur, plafond comme 2ᵉ surface. Sol : hauteur de la LED, pose **suspendue face en bas** ou **posée sur une tour** (largeur de la tour), orientation, taille de la zone au sol |
 | **Mesures** | Taille de l'image, carré central, grossissement, ouverture, cône total, flou des bords, plus petit détail net ; tableau par panneau ; ressemblance image ↔ lumière ; trous, ponts, îlots et longueur de coupe par pochoir ; alertes (zones perdues, recouvrements, LED mal placée, îlots sans pont, trous refermés par l'épaisseur, matière trop fine, détails flous) |
-| **Export** | Face posée vers le laser (extérieure, ou intérieure avec dessin retourné), ZIP complet, planches SVG (pièces imbriquées sur la plaque), un SVG par pièce, PNG à 10 px/mm, image de la simulation (PNG), patron carton à imprimer, notice de montage. Taille de la plaque, écart entre pièces, plaques nécessaires |
+| **Export** | Face posée vers le laser (extérieure, ou intérieure avec dessin retourné), ZIP complet, planches SVG (pièces imbriquées sur la plaque), un SVG par pièce, PNG à 10 px/mm, image de la simulation (PNG), patron carton à imprimer, notice de montage. Taille de la plaque, écart entre pièces, plaques nécessaires. **Impression 3D** : fichiers STL, pièces à plat ou boîte d'un bloc, taille du plateau, jeu du fond |
 
 **Repère de la boîte :**
 - origine au centre du fond (applique : face intérieure du fond, contre le mur ; la LED est en Z négatif) ;
@@ -67,7 +67,15 @@ Molette ou pincement pour zoomer, double-clic pour tout revoir.
 
 **Raccourcis :** Ctrl+Z pour annuler ; Ctrl+Y ou Ctrl+Maj+Z pour rétablir. Dans un champ : flèches haut et bas (avec Maj, pas × 10), virgule acceptée.
 
-**Projets :** bouton avec le nom du projet en haut. Il permet de créer, dupliquer, ouvrir, supprimer, et d'exporter ou importer en JSON. L'enregistrement se fait automatiquement dans le navigateur.
+**Bibliothèque :** bouton avec le nom du projet en haut. Onglets **Projets** (vignettes, recherche, tri ; créer, dupliquer, ouvrir, renommer, supprimer, exporter ou importer en JSON), **Modèles** (préréglages de l'appli et tes projets marqués d'une étoile : « Nouveau projet » repart d'une copie) et **Mes images** (images gardées sur l'appareil, à réutiliser ou retoucher). « Tout sauvegarder » met tous les projets et leurs images dans un seul fichier ; « Restaurer » le relit. L'enregistrement se fait automatiquement dans le navigateur.
+
+**Retouche d'image :** bouton « Retoucher » du panneau Image. Recadrer, pinceau noir ou blanc, remplissage, rotation, miroir ; luminosité, contraste, gamma, flou, netteté ; niveaux automatiques, noir et blanc, inverser, seuil, épaissir le noir ou le blanc, contours seulement. Aperçu « comme le pochoir ». L'original est gardé : la retouche est enregistrée comme une nouvelle image.
+
+**Paramètres** (roue dentée) : thème, taille du texte, animations, curseurs sous les valeurs, bulles d'aide, lampe et matériau des nouveaux projets, « Remettre les panneaux en place ». Les petites bulles ⓘ expliquent chaque réglage. Une chaîne entre deux valeurs les **lie** : changer l'une change les autres dans la même proportion.
+
+**Disposition (PC) :** chaque panneau peut être replié, passé de l'autre côté, **détaché** (fenêtre flottante, déplaçable par son titre, redimensionnable par le coin) ou ouvert dans **une fenêtre à part** (pour un 2ᵉ écran). Les colonnes s'élargissent en glissant leur bord. Le bouton « Rendu dans une autre fenêtre » (en haut) envoie les vues du centre dans une fenêtre à part, plein écran possible ; les deux fenêtres restent liées (un réglage changé d'un côté se voit de l'autre). La disposition est gardée.
+
+**Installer sur le PC sans retaper l'adresse :** ouvrir l'appli une fois (en ligne ou avec « Lancer Ombre Portée.cmd »), puis dans Edge ou Chrome : ⋯ → Applications → « Installer Ombre Portée ». Elle a alors son icône dans le menu Démarrer et marche hors ligne.
 
 ## Conseils de fabrication
 
@@ -98,6 +106,14 @@ Molette ou pincement pour zoomer, double-clic pour tout revoir.
 - Chaque pièce porte son **numéro** gravé, et chaque arête une **lettre**, gravée sur les deux pièces qui se touchent : on assemble A avec A, B avec B…
 - **Planches** : les pièces sont imbriquées (rotations par quart de tour, trapèzes tête-bêche) sur la plaque choisie dans Export, avec l'écart réglé entre elles.
 - **Patron carton** : à imprimer à 100 % (vérifie la règle de 100 mm). Découpe les zones grises, plie les languettes, colle, et mets la lampe du téléphone au repère rouge du fond.
+
+## Impression 3D (STL)
+
+- Panneau **Export → Impression 3D**. Deux façons :
+  - **À plat** : chaque pièce (créneaux et trous compris) est rangée sur le plateau choisi, face extérieure en haut ; un fichier STL par plateau. On assemble ensuite comme les pièces découpées au laser.
+  - **Boîte d'un bloc** : toute la boîte déjà montée, coins en onglet, posée sur sa face avant ; le **fond** est un bouchon à part (réduit du jeu réglé, 0,2 mm par défaut) pour pouvoir mettre la LED. Pas pour l'applique.
+- Fichiers en mm, solides fermés (vérifiés par les tests). Ils sont aussi dans le ZIP complet, dossier `stl/`.
+- Imprimer en matière **opaque**, noire de préférence, assez épaisse pour que la lumière ne traverse pas. Les ponts restent nécessaires ; le mode acrylique gravé n'a pas de sens en impression.
 
 ## Assemblage
 
@@ -136,9 +152,9 @@ src/
     assemblage.js       pièces complètes : créneaux, biseaux, kerf, fond équipé (support, câble, interrupteur, trappe)
   image/              traitement d'image (flou, seuil, contours, nettoyage), exemples
   calcul/             calcul des pochoirs en arrière-plan (Web Worker), un seul à la fois, le plus récent gagne
-  export/             SVG LightBurn, imbrication sur plaque, PNG, patron carton, vue éclatée, notice de montage, ZIP, police à un trait
-  ui/                 mise en page PC / téléphone, champs liés au projet, thème, toast, icônes
-  panneaux/           Image, Lampe, LED, Fabrication, Montage, Mur, Mesures, Export, dialogue Projets
+  export/             SVG LightBurn, imbrication sur plaque, PNG, patron carton, vue éclatée, notice de montage, ZIP, police à un trait, STL (triangulation, pièces à plat ou boîte d'un bloc)
+  ui/                 mise en page PC / téléphone (panneaux détachables, fenêtres), fenêtre de rendu, champs liés au projet, paramètres, bulles d'aide, thème, toast, icônes
+  panneaux/           Image, Lampe, LED, Fabrication, Montage, Mur, Mesures, Export, Paramètres, Bibliothèque, Retouche d'image
   vues/               visionneuse SVG zoomable, dessins des vues, images de la simulation, vue 3D (WebGL, sans bibliothèque)
 tests/                tests de la géométrie, des pochoirs, de l'export, de la fabrication, de l'assemblage et de la simulation (page web, sans dépendance)
   e2e/                tests d'interface Playwright (PC et téléphone, avec Edge)
@@ -160,3 +176,10 @@ Android/              coquille Android (WebView) qui ouvre la version en ligne, 
 4. ✅ Assemblage (créneaux, biseaux, kerf, fond équipé, couvercle ou trappe), numéros et lettres gravés, notice avec vue éclatée, imbrication sur plaque
 5. ✅ Vue 3D, simulation fidèle avec pénombre et couleur de la LED, comparaison avant / après, image de la simulation, tests Playwright (PC et téléphone), APK
 6. ✅ Applique (cadre au mur) : nouveau type de lampe, bord libre des côtés découpé en profil, fond plein (image, tige, suspension), vues et 3D du cadre au mur, notice
+7. ✅ Bulles d'aide, curseurs, valeurs liées, menu Paramètres
+8. ✅ Panneaux détachables, flottants et redimensionnables ; rendu dans une autre fenêtre (2ᵉ écran)
+9. ✅ Bibliothèque (projets, modèles, images gardées, sauvegarde complète) et retouche d'image
+10. ✅ Projection au sol ou sur une table (lampe suspendue ou posée sur une tour) ; LED RGB, arc-en-ciel et couleurs en plus
+11. ✅ Export STL pour l'impression 3D (pièces à plat ou boîte d'un bloc)
+
+Pas prévu : détourage automatique par IA ; pochoirs calculés pour plusieurs LED.

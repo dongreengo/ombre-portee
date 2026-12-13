@@ -33,6 +33,27 @@ async function transaction(mode, fn) {
 
 export const lire = (id) => transaction('readonly', (st) => st.get(id));
 export const ids = () => transaction('readonly', (st) => st.getAllKeys());
+/* Bibliothèque « Mes images » : liste sans les données (rapide), et marque « à garder » (jamais nettoyée). */
+export async function liste() {
+  const db = await ouvrir();
+  return new Promise((ok, ko) => {
+    const res = [], r = db.transaction(MAGASIN, 'readonly').objectStore(MAGASIN).openCursor();
+    r.onsuccess = () => { const c = r.result; if (!c) { ok(res.sort((a, b) => b.date - a.date)); return; } const v = c.value; res.push({ id: v.id, nom: v.nom, l: v.l, h: v.h, date: v.date, garder: !!v.garder, taille: v.blob?.size || 0 }); c.continue(); };
+    r.onerror = () => ko(r.error);
+  });
+}
+export async function garder(id, oui = true) {
+  const rec = await lire(id);
+  if (!rec) return;
+  rec.garder = !!oui;
+  await transaction('readwrite', (st) => st.put(rec));
+}
+export async function renommer(id, nom) {
+  const rec = await lire(id);
+  if (!rec) return;
+  rec.nom = String(nom || 'image').slice(0, 120);
+  await transaction('readwrite', (st) => st.put(rec));
+}
 export async function supprimer(id) { gris.delete(id); vignettes.delete(id); return transaction('readwrite', (st) => st.delete(id)); }
 
 /* Ajoute une image (fichier ou Blob). Renvoie la référence à mettre dans le projet : { id, nom, l, h }. */
@@ -103,7 +124,7 @@ export async function nettoyerOrphelines(idsUtilises, avant = Date.now()) {
   for (const id of await ids()) {
     if (garder.has(id)) continue;
     const rec = await lire(id);
-    if (rec && rec.date < avant) { await supprimer(id); n++; }
+    if (rec && !rec.garder && rec.date < avant) { await supprimer(id); n++; }
   }
   return n;
 }

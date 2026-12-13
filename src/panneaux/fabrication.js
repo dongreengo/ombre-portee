@@ -45,8 +45,7 @@ export function panneauFabrication() {
     L = creerLiaisons();
     const fab = p.fabrication, decoupe = fab.mode !== 'gravure';
     const blocs = [groupe(null,
-      h('div', { class: 'ligne-choix' }, h('span', { class: 'etiquette' }, 'Fabrication'),
-        segmente(L, { libelle: 'Fabrication', chemin: 'fabrication.mode', options: [['decoupe', 'Découpe'], ['gravure', 'Acrylique gravé']] })),
+      segmente(L, { libelle: 'Fabrication', titre: 'Fabrication', chemin: 'fabrication.mode', options: [['decoupe', 'Découpe'], ['gravure', 'Acrylique gravé']] }),
       h('p', { class: 'aide' }, decoupe
         ? 'Découpe (MDF, carton) : la lumière passe par les trous. Les îlots de matière doivent tenir par des ponts.'
         : 'Acrylique peint (en noir) : on grave la peinture là où la lumière doit passer. Pas de ponts, pas de souci d\'épaisseur ; calque vert 03 dans les SVG.'))];
@@ -54,8 +53,7 @@ export function panneauFabrication() {
       blocs.push(groupe('Ponts',
         caseACocher(L, { libelle: 'Ponts automatiques pour les îlots', chemin: 'fabrication.ponts' }),
         champ(L, { libelle: 'Largeur des ponts', chemin: 'fabrication.largeurPont', min: 0.3, max: 20, pas: 0.1, dec: 2 }),
-        h('div', { class: 'ligne-choix' }, h('span', { class: 'etiquette' }, 'Ponts par îlot'),
-          segmente(L, { libelle: 'Ponts par îlot', chemin: 'fabrication.pontsParIlot', options: [[1, '1'], [2, '2 (grands îlots)']] })),
+        segmente(L, { libelle: 'Ponts par îlot', titre: 'Ponts par îlot', chemin: 'fabrication.pontsParIlot', options: [[1, '1'], [2, '2 (grands îlots)']] }),
         retouches,
         h('p', { class: 'aide' }, 'Les ponts sont placés là où leur ombre sur le mur est la plus petite. Vue Pochoirs : « + Pont » puis deux clics pour en ajouter un, « − Pont » puis un clic pour en retirer un (un autre est alors cherché ailleurs).')));
       blocs.push(groupe('Épaisseur du matériau',

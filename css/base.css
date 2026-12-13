@@ -31,12 +31,17 @@
   color-scheme: dark;
 }
 
+/* Couleur d'accent choisie dans les Paramètres (orange par défaut). */
+:root[data-accent]:not([data-accent="orange"]) { --accent: var(--accent-c); --accent-soft: var(--accent-doux-c); }
+@media (prefers-color-scheme: dark) { :root[data-accent]:not([data-accent="orange"]):not([data-theme="light"]) { --accent: var(--accent-s); --accent-soft: var(--accent-doux-s); } }
+:root[data-accent]:not([data-accent="orange"])[data-theme="dark"] { --accent: var(--accent-s); --accent-soft: var(--accent-doux-s); }
+
 *, *::before, *::after { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { height: 100%; }
 body {
   margin: 0; background: var(--bg); color: var(--fg);
-  font-family: var(--body); font-size: 15px; line-height: 1.45;
+  font-family: var(--body); font-size: .9375rem; line-height: 1.45;
   -webkit-tap-highlight-color: transparent; overscroll-behavior: none;
 }
 h1, h2, h3 { font-family: var(--display); letter-spacing: -.02em; line-height: 1.1; margin: 0; }
@@ -83,4 +88,5 @@ button:disabled { cursor: default; opacity: .4; }
 .mode-mobile .btn-ico { width: var(--doigt); height: var(--doigt); }
 .mode-mobile .champ { font-size: 16px; } /* évite le zoom automatique du téléphone */
 
+.sans-animations *, .sans-animations *::before, .sans-animations *::after { transition: none !important; animation: none !important; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }

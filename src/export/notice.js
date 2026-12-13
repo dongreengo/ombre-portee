@@ -63,7 +63,8 @@ function etapes(p, a) {
   if (fond && A.acces === 'couvercle') L.push(`Le fond (${fond.numero}) s'emboîte sans colle : il s'enlève pour accéder à la LED.`);
   if (a.fond?.trappe) L.push(`Visse la trappe (${num('trappe')}) sur le fond avec 4 vis à bois de 2 mm : les avant-trous sont déjà percés.`);
   if (a.aretes.some((x) => x.depasse > 0.05)) L.push('Ponce à ras les créneaux qui dépassent un peu sur les arêtes en biais.');
-  L.push(`Allume dans le noir face au mur, à ${f(p.mur.distance, 0)} mm, la lampe ${p.mur.lacet || p.mur.tangage ? `tournée de ${f(p.mur.lacet)}° et inclinée de ${f(p.mur.tangage)}°` : 'bien en face du mur'}.`);
+  if (p.mur.surface === 'sol' && p.boite.type !== 'applique') L.push(`Allume dans le noir, la LED à ${f(p.mur.distance, 0)} mm au-dessus du sol (ou de la table), la lampe ${Math.abs(Math.abs(p.mur.tangage) - 180) < 0.01 ? `posée fond en bas${p.mur.tour > 0 ? `, sur une tour de ${f(p.mur.tour, 0)} mm` : ''}` : Math.abs(p.mur.tangage) < 0.01 ? 'suspendue, la face vers le bas' : `inclinée de ${f(p.mur.tangage)}°`}.`);
+  else L.push(`Allume dans le noir face au mur, à ${f(p.mur.distance, 0)} mm, la lampe ${p.mur.lacet || p.mur.tangage ? `tournée de ${f(p.mur.lacet)}° et inclinée de ${f(p.mur.tangage)}°` : 'bien en face du mur'}.`);
   return L;
 }
 
